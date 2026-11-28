@@ -1,0 +1,8 @@
+name = "wishlist-product-parser"
+main = "worker/index.ts"
+compatibility_date = "2026-11-28"
+workers_dev = true
+
+[vars]
+# Add localhost for local development; production origin is the GitHub Pages origin.
+ALLOWED_ORIGINS = "https://tsaga7.github.io,http://localhost:5173"
