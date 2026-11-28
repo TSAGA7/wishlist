@@ -23,7 +23,10 @@ jobs:
 
       - run: npm run typecheck
 
-      - run: npm run build
+      - name: Build
+        run: npm run build
+        env:
+          VITE_PRODUCT_PARSER_URL: ${{ vars.VITE_PRODUCT_PARSER_URL }}
 
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v4

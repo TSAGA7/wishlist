@@ -1,4 +1,4 @@
-import { currencyFromCode, parseAmount, type Currency } from "@/lib/money";
+import { currencyFromCode, parseAmount, type Currency } from "./money";
 
 export interface ProductDraft {
   title: string | null;

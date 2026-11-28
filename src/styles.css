@@ -197,12 +197,12 @@ html.light .stage {
 
 .shell {
   position: fixed;
-  top: 0;
+  top: var(--app-viewport-top, 0px);
   right: 0;
   left: 0;
-  /* One height source. `bottom`/`inset` would follow the layout viewport and leave a stale strip. */
-  height: 100dvh;
-  max-height: 100dvh;
+  width: 100%;
+  height: var(--app-viewport-height, 100dvh);
+  max-height: var(--app-viewport-height, 100dvh);
   overflow: hidden;
   background-color: #090b12;
   background-image: var(--app-canvas);
@@ -782,9 +782,12 @@ html.light .segment button[aria-pressed="true"] {
 }
 
 .sheet-root {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 40;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .backdrop {
@@ -798,8 +801,14 @@ html.light .segment button[aria-pressed="true"] {
   right: 0;
   bottom: 0;
   left: 0;
-  max-height: 92dvh;
-  overflow: auto;
+  box-sizing: border-box;
+  max-height: min(92dvh, var(--app-viewport-height, 100dvh));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-top: 1rem;
+  scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
   padding: 0.55rem 1rem calc(1.1rem + env(safe-area-inset-bottom));
   border-radius: 1.7rem 1.7rem 0 0;
   background: rgba(20, 24, 36, 0.78);
@@ -835,8 +844,9 @@ html.light .handle {
 }
 
 .field.url-field {
-  padding-left: 2.85rem;
-  padding-right: 2.5rem;
+  min-width: 0;
+  padding-left: 2.9rem;
+  padding-right: 0.75rem;
 }
 
 textarea.field {
@@ -1338,15 +1348,17 @@ html.light .chip {
 .overlay-frame {
   position: fixed;
   z-index: 70;
-  top: 0;
+  top: var(--app-viewport-top, 0px);
   right: 0;
   left: 0;
-  height: 100dvh;
-  max-height: 100dvh;
+  width: 100%;
+  height: var(--app-viewport-height, 100dvh);
+  max-height: var(--app-viewport-height, 100dvh);
   overflow: hidden;
   isolation: isolate;
   overscroll-behavior: none;
   touch-action: manipulation;
+  box-sizing: border-box;
 }
 
 .overlay-backdrop {
@@ -1698,15 +1710,25 @@ html.light .chip {
 
 .overlay-frame--sheet .sheet {
   top: 0;
+  right: 0;
   bottom: 0;
-  height: auto;
-  max-height: none;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  transform: none;
   border-radius: 0;
-  padding-top: max(0.7rem, env(safe-area-inset-top));
+  box-sizing: border-box;
+  padding-top: max(0.7rem, env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0px));
   color: var(--text);
   background: var(--screen-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .overlay-frame.is-leaving .sheet {
@@ -2043,9 +2065,23 @@ html.light .chip {
 }
 
 .editor-sheet,
-.editor-form {
+.editor-form,
+.editor-form > *,
+.link-row,
+.price-row,
+.photo-block,
+.savings-line {
+  min-width: 0;
   max-width: 100%;
+}
+
+.editor-sheet,
+.editor-form {
   overflow-x: hidden;
+}
+
+.editor-form {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
 .kind-scroll {
@@ -2187,6 +2223,25 @@ html.light .chip {
   }
 }
 
+@media (max-height: 720px) {
+  .overlay-frame--sheet .sheet {
+    padding-top: max(0.45rem, env(safe-area-inset-top, 0px));
+  }
+
+  .editor-form {
+    gap: 0.65rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .shell .sheet-root {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+  }
+}
+
 .field-date {
   display: block;
   width: 100%;
@@ -2205,10 +2260,6 @@ html.light .chip {
 .savings-line,
 .sheet {
   max-width: 100%;
-}
-
-.sheet {
-  overflow-x: hidden;
 }
 
 .savings {

@@ -66,27 +66,34 @@ function EditorSheetBody({
   const [status, setStatus] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastParsed = useRef("");
+  const parseSeq = useRef(0);
 
   async function pull(raw: string, force: boolean) {
     const trimmed = raw.trim();
     if (!trimmed) {
+      parseSeq.current += 1;
+      setParsing(false);
       setStatus("Вставьте ссылку или заполните поля сами");
       return;
     }
     const url = canonicalUrl(trimmed);
     if (!url) {
+      parseSeq.current += 1;
+      setParsing(false);
       setStatus("Нужна обычная ссылка http или https");
       return;
     }
     setForm((current) => (current.url === url ? current : { ...current, url }));
     if (!force && url === lastParsed.current) return;
+    const seq = ++parseSeq.current;
     lastParsed.current = url;
     setParsing(true);
     setStatus("Смотрим страницу…");
     try {
       const result = await parseProduct({ data: { url } });
+      if (seq !== parseSeq.current) return;
       if (result.error) {
-        setStatus("Не удалось прочитать страницу. Можно заполнить вручную");
+        setStatus(result.error);
         return;
       }
       if (!result.title && result.price == null && !result.image) {
@@ -107,9 +114,10 @@ function EditorSheetBody({
       });
       setStatus(hostOf(url) ? `Подтянули со страницы ${hostOf(url)}` : "Подтянули, что нашлось");
     } catch {
+      if (seq !== parseSeq.current) return;
       setStatus("Страница не открылась. Можно заполнить вручную");
     } finally {
-      setParsing(false);
+      if (seq === parseSeq.current) setParsing(false);
     }
   }
 
@@ -147,6 +155,13 @@ function EditorSheetBody({
 
         <form
           className="editor-form space-y-3"
+          onFocus={(event) => {
+            const target = event.target;
+            if (!(target instanceof HTMLElement)) return;
+            window.setTimeout(() => {
+              target.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }, 280);
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             onSave({
