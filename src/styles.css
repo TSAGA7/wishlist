@@ -57,27 +57,24 @@
     radial-gradient(760px 480px at 100% 0%, rgba(88, 118, 196, 0.42), transparent 52%),
     radial-gradient(900px 640px at 70% 110%, rgba(46, 36, 72, 0.55), transparent 50%),
     linear-gradient(180deg, #24304a 0%, #121826 46%, #090b12 100%);
-  /* One viewport height (100dvh on the shell). Safe area is added only in standalone, once, as the dock offset. */
-  --safe-b: 0px;
+  /* Same geometry as My World: the shell is the layout viewport, not a 100dvh box.
+     iOS reports 100dvh short of the physical screen (about the top safe area), and
+     lifting the dock by the bottom safe area on top of that leaves a dead band.
+     Safe area is applied once, only as the dock's offset from the real bottom. */
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  /* How far the canvas continues past the layout viewport. At least a strip,
+     and on iPhone the larger safe area — that is the band 100dvh used to cut off. */
+  --screen-bleed: max(env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px), 28px);
   --dock-gap: 10px;
   --dock-bar: 4.15rem;
-  --dock-offset: var(--dock-gap);
+  --dock-offset: calc(var(--dock-gap) + var(--safe-b));
   --dock-height: var(--dock-bar);
-  --dock-clearance: calc(var(--dock-bar) + var(--dock-gap) + 12px);
+  --dock-clearance: calc(var(--dock-bar) + var(--dock-offset) + 12px);
   --control-h: 3rem;
   --radius-sm: 0.9rem;
   --radius-md: 1.05rem;
   --radius-lg: 1.35rem;
   color-scheme: dark;
-}
-
-@media (display-mode: standalone), (display-mode: fullscreen) {
-  :root {
-    --safe-b: env(safe-area-inset-bottom, 0px);
-    --dock-gap: 0px;
-    --dock-offset: var(--safe-b);
-    --dock-clearance: calc(var(--dock-bar) + var(--safe-b) + 12px);
-  }
 }
 
 html.light {
@@ -148,6 +145,8 @@ html.light .stage {
   body,
   #root {
     height: 100%;
+    /* Large viewport: the canvas is the full screen, not the short dynamic box. */
+    min-height: 100lvh;
   }
 
   html {
@@ -197,20 +196,30 @@ html.light .stage {
 
 .shell {
   position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  /* One height source. `bottom`/`inset` would follow the layout viewport and leave a stale strip. */
-  height: 100dvh;
-  max-height: 100dvh;
+  inset: 0;
+  /* No 100dvh cap — that box ends short of the physical screen on iOS, and the
+     dock was then lifted again by the safe area. The shell fills the layout
+     viewport and keeps going past its bottom edge. */
+  bottom: calc(-1 * var(--screen-bleed));
+  height: auto;
+  max-height: none;
   overflow: hidden;
   background-color: #090b12;
   background-image: var(--app-canvas);
+  box-shadow:
+    0 -40vh 0 0 var(--bg),
+    0 50vh 0 0 var(--bg);
 }
 
 .stage {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  bottom: var(--screen-bleed);
+  left: 0;
   width: min(100%, 1120px);
-  height: 100%;
+  height: auto;
   margin: 0 auto;
   overflow-x: hidden;
   overflow-y: auto;
@@ -463,7 +472,7 @@ html.light .badge {
 }
 
 .dock {
-  position: absolute;
+  position: fixed;
   z-index: 30;
   right: 0.5rem;
   bottom: var(--dock-offset);
@@ -543,7 +552,7 @@ html.light .dock button[aria-current="page"] {
 }
 
 .fab {
-  position: absolute;
+  position: fixed;
   z-index: 31;
   right: max(1.1rem, calc(50% - 15.5rem));
   bottom: calc(var(--dock-height) + var(--dock-offset) + 0.35rem);
@@ -998,9 +1007,7 @@ textarea.field {
 @media (min-width: 960px) {
   .shell {
     position: relative;
-    top: auto;
-    right: auto;
-    left: auto;
+    inset: auto;
     display: grid;
     grid-template-columns: 272px minmax(0, 1fr);
     gap: 0.75rem;
@@ -1010,6 +1017,7 @@ textarea.field {
     min-height: 100dvh;
     padding: 1rem 1.1rem;
     overflow: visible;
+    box-shadow: none;
   }
 
   html,
@@ -1074,6 +1082,12 @@ textarea.field {
   }
 
   .stage {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    height: auto;
     padding: 0.35rem 0.35rem 1.5rem;
   }
 
@@ -1338,11 +1352,9 @@ html.light .chip {
 .overlay-frame {
   position: fixed;
   z-index: 70;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 100dvh;
-  max-height: 100dvh;
+  inset: 0;
+  height: auto;
+  max-height: none;
   overflow: hidden;
   isolation: isolate;
   overscroll-behavior: none;
@@ -1860,8 +1872,9 @@ html.light .chip {
   position: absolute;
   z-index: 1;
   inset: 0;
+  bottom: var(--screen-bleed);
   width: 100%;
-  height: 100%;
+  height: auto;
   overflow: hidden;
 }
 
