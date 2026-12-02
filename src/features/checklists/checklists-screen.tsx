@@ -232,20 +232,16 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
-        <div className="block">
-          <span className="label">Пункты, можно вставить из буфера</span>
-          <div className="check-paste-field">
-            <textarea
-              ref={areaRef}
-              className="field"
-              rows={6}
-              value={raw}
-              placeholder="Вставьте список — каждый пункт с новой строки"
-              onChange={(event) => {
-                setPasteNote(null);
-                setRaw(event.target.value);
-              }}
-            />
+        <div className="check-items-card">
+          <div className="check-items-card__head">
+            <span className="check-items-card__icon" aria-hidden="true">
+              <ListChecks className="size-5" />
+            </span>
+            <strong>
+              Список
+              <br />
+              пунктов
+            </strong>
             <button
               type="button"
               className="check-paste"
@@ -256,8 +252,19 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
               <ClipboardPaste className="size-4" /> Вставить
             </button>
           </div>
-          {pasteNote ? <p className="url-error">{pasteNote}</p> : null}
+          <textarea
+            ref={areaRef}
+            className="check-items-card__input"
+            rows={8}
+            value={raw}
+            aria-label="Список пунктов"
+            onChange={(event) => {
+              setPasteNote(null);
+              setRaw(event.target.value);
+            }}
+          />
         </div>
+        {pasteNote ? <p className="url-error">{pasteNote}</p> : null}
         <div className="check-preview glass">
           <strong>
             {lines.length} {itemsWord(lines.length)}

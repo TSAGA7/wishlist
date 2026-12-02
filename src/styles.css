@@ -3158,30 +3158,82 @@ html.light .side button[aria-current="page"] {
   outline-offset: 2px;
 }
 
-.check-paste-field {
-  position: relative;
+.check-items-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.85rem;
+  border-radius: 1.45rem;
+  border: 1px solid rgba(140, 120, 190, 0.16);
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 12px 30px rgba(90, 70, 150, 0.06);
 }
 
-.check-paste-field textarea.field {
-  min-height: 8.5rem;
-  padding-top: 2.7rem;
-  padding-right: 0.9rem;
+html.dark .check-items-card {
+  border-color: var(--stroke);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: none;
+}
+
+.check-items-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.check-items-card__icon {
+  display: grid;
+  width: 2.65rem;
+  height: 2.65rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.85rem;
+  color: #6d4dff;
+  background: rgba(139, 108, 255, 0.16);
+}
+
+.check-items-card__head strong {
+  min-width: 0;
+  font-size: 1.05rem;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.check-items-card__input {
+  width: 100%;
+  min-height: 12.5rem;
+  margin: 0;
+  padding: 0.95rem 1rem;
+  border-radius: 1.15rem;
+  border: 1px solid rgba(130, 110, 180, 0.14);
+  background: #fff;
+  color: var(--text);
+  outline: none;
+  resize: vertical;
+  scroll-margin-bottom: 7rem;
+}
+
+html.dark .check-items-card__input {
+  border-color: var(--stroke);
+  background: rgba(8, 10, 18, 0.45);
 }
 
 .check-paste {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
   display: inline-flex;
-  height: 1.9rem;
+  height: 2.35rem;
+  flex: none;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0 0.65rem;
+  gap: 0.35rem;
+  margin-left: auto;
+  padding: 0 0.95rem;
   border-radius: 999px;
-  background: rgba(109, 77, 255, 0.85);
+  background: #6d4dff;
   color: white;
-  font-size: 0.78rem;
+  font-size: 0.92rem;
   font-weight: 650;
+  box-shadow: 0 8px 16px rgba(109, 77, 255, 0.28);
 }
 
 .check-paste:disabled {
