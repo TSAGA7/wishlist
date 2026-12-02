@@ -208,12 +208,12 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
 
   return (
     <section>
-      <div className="page-head mobile-only">
+      <div className="page-head check-create-head mobile-only">
         <button type="button" className="icon-btn" aria-label="Назад" onClick={leave}>
           <ChevronLeft className="size-5" />
         </button>
         <h1>Новый чек-лист</h1>
-        <span />
+        <span aria-hidden="true" />
       </div>
       <form
         className="check-create"
