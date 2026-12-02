@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { visibleDock } from "@/lib/navigation";
 import { X } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { Toaster } from "sonner";
 import { readThemeMode, setTheme } from "@/components/theme-boot";
 import { UpdatePrompt } from "@/components/update-prompt";
 import { AppDock, SideNav } from "@/components/shell/app-dock";
@@ -13,7 +13,7 @@ import { CompletedModal } from "@/features/wishes/completed-modal";
 import { EditorSheet } from "@/features/wishes/editor-sheet";
 import { ViewSheet } from "@/features/wishes/view-sheet";
 import { useWishlist } from "@/hooks/use-wishlist";
-import { checkForUpdate, startUpdates } from "@/lib/app-update";
+import { startUpdates } from "@/lib/app-update";
 import { draftFromWish, emptyWishDraft } from "@/lib/draft";
 import { wishesWord } from "@/lib/money";
 import { ArchiveScreen } from "@/screens/archive-screen";
@@ -56,12 +56,6 @@ export function WishlistApp() {
     const home = store.settings.homeScreen;
     setScreen(visible.includes(home) ? home : (visible[0] ?? "home"));
   }, [store.ready, store.settings]);
-
-  async function handleCheckUpdate() {
-    const result = await checkForUpdate();
-    if (result === "current") toast("Уже последняя версия");
-    if (result === "unsupported") toast("Обновление доступно в установленном приложении");
-  }
 
   function applyTheme(mode: ThemeMode) {
     setThemeMode(mode);
@@ -231,7 +225,6 @@ export function WishlistApp() {
               onExport={store.exportJson}
               onImport={() => fileRef.current?.click()}
               onInstall={() => setOverlay({ kind: "install" })}
-              onCheckUpdate={() => void handleCheckUpdate()}
               onOpenArchive={() => navigate("archive")}
             />
           ) : null}

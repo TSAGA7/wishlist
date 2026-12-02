@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Bookmark, ChevronRight, Download, Monitor, Moon, RefreshCw, Rows3, Smartphone, Sun, Upload } from "lucide-react";
+import { Archive, Bookmark, ChevronDown, ChevronRight, Coins, Download, Layers, Monitor, Moon, Smartphone, Sun, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { HomeScreenSettings, TabOrderSettings } from "@/components/shell/nav-settings";
 import { CURRENCIES, currencyLabel, type Currency } from "@/lib/money";
@@ -16,7 +16,6 @@ export function CabinetScreen({
   onExport,
   onImport,
   onInstall,
-  onCheckUpdate,
   onOpenArchive,
 }: {
   theme: ThemeMode;
@@ -28,7 +27,6 @@ export function CabinetScreen({
   onExport: () => void;
   onImport: () => void;
   onInstall: () => void;
-  onCheckUpdate: () => void;
   onOpenArchive: () => void;
 }) {
   const [panel, setPanel] = useState<"home" | "order" | null>(null);
@@ -86,39 +84,47 @@ export function CabinetScreen({
         <h1>Кабинет</h1>
       </div>
 
-      <div className="settings-list">
-        <button type="button" className="row glass" onClick={onOpenArchive}>
-          <Archive className="size-5" />
+      <div className="cabinet-settings">
+        <button type="button" className="cabinet-row glass" onClick={onOpenArchive}>
+          <span className="cabinet-ico" aria-hidden="true">
+            <Archive className="size-5" />
+          </span>
           <span className="grow">
             <strong>Архив</strong>
             <small>Исполненные и отложенные желания</small>
           </span>
-          <ChevronRight className="size-4 shrink-0" />
+          <ChevronRight className="cabinet-chev size-4" />
         </button>
 
-        <div className="row glass appearance">
-          <span className="section-label">Навигация</span>
-          <button type="button" className="row glass nav-entry" onClick={() => setPanel("home")}>
-            <Bookmark className="size-5" />
-            <span className="grow">
-              <strong>Главный экран</strong>
-              <small>Сейчас: {tabLabel(settings.homeScreen)}</small>
-            </span>
-            <ChevronRight className="size-4 shrink-0" />
-          </button>
-          <button type="button" className="row glass nav-entry" onClick={() => setPanel("order")}>
-            <Rows3 className="size-5" />
-            <span className="grow">
-              <strong>Порядок вкладок</strong>
-              <small>Состав и порядок нижней панели</small>
-            </span>
-            <ChevronRight className="size-4 shrink-0" />
-          </button>
-        </div>
+        <section>
+          <h2>Навигация</h2>
+          <div className="cabinet-card glass">
+            <button type="button" onClick={() => setPanel("home")}>
+              <span className="cabinet-ico" aria-hidden="true">
+                <Bookmark className="size-5" />
+              </span>
+              <span className="grow">
+                <strong>Главный экран</strong>
+                <small>Сейчас: {tabLabel(settings.homeScreen)}</small>
+              </span>
+              <ChevronRight className="cabinet-chev size-4" />
+            </button>
+            <button type="button" onClick={() => setPanel("order")}>
+              <span className="cabinet-ico" aria-hidden="true">
+                <Layers className="size-5" />
+              </span>
+              <span className="grow">
+                <strong>Порядок вкладок</strong>
+                <small>Состав и порядок нижней панели</small>
+              </span>
+              <ChevronRight className="cabinet-chev size-4" />
+            </button>
+          </div>
+        </section>
 
-        <div className="row glass appearance">
-          <span className="section-label">Внешний вид</span>
-          <div className="segment wide">
+        <section>
+          <h2>Внешний вид</h2>
+          <div className="cabinet-segment" role="group" aria-label="Тема">
             <button type="button" aria-pressed={theme === "light"} onClick={() => onTheme("light")}>
               <Sun className="size-4" /> Светлая
             </button>
@@ -126,60 +132,66 @@ export function CabinetScreen({
               <Moon className="size-4" /> Тёмная
             </button>
             <button type="button" aria-pressed={theme === "system"} onClick={() => onTheme("system")}>
-              <Monitor className="size-4" /> Система
+              <Monitor className="size-4" /> Системная
             </button>
           </div>
-        </div>
+        </section>
 
-        <label className="row glass">
+        <label className="cabinet-row glass">
+          <span className="cabinet-ico" aria-hidden="true">
+            <Coins className="size-5" />
+          </span>
           <span className="grow">
             <strong>Валюта</strong>
             <small>По умолчанию для новых желаний</small>
           </span>
-          <select
-            className="currency-select"
-            value={currency}
-            onChange={(event) => onCurrency(event.target.value as Currency)}
-          >
-            {CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                {currencyLabel(code)}
-              </option>
-            ))}
-          </select>
+          <span className="cabinet-currency">
+            <select aria-label="Валюта" value={currency} onChange={(event) => onCurrency(event.target.value as Currency)}>
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {currencyLabel(code)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="size-4" aria-hidden="true" />
+          </span>
         </label>
 
-        <div className="row glass appearance">
-          <span className="section-label">Данные</span>
-          <button type="button" className="row glass nav-entry" onClick={onExport}>
-            <Download className="size-5" />
-            <span className="grow">
-              <strong>Скачать данные</strong>
-              <small>Резервная копия на устройство</small>
-            </span>
-          </button>
-          <button type="button" className="row glass nav-entry" onClick={onImport}>
-            <Upload className="size-5" />
-            <span className="grow">
-              <strong>Загрузить данные</strong>
-              <small>Восстановить из копии</small>
-            </span>
-          </button>
-        </div>
+        <section>
+          <h2>Данные</h2>
+          <div className="cabinet-card glass">
+            <button type="button" onClick={onExport}>
+              <span className="cabinet-ico" aria-hidden="true">
+                <Download className="size-5" />
+              </span>
+              <span className="grow">
+                <strong>Скачать данные</strong>
+                <small>Резервная копия на устройство</small>
+              </span>
+              <ChevronRight className="cabinet-chev size-4" />
+            </button>
+            <button type="button" onClick={onImport}>
+              <span className="cabinet-ico" aria-hidden="true">
+                <Upload className="size-5" />
+              </span>
+              <span className="grow">
+                <strong>Загрузить данные</strong>
+                <small>Восстановить из копии</small>
+              </span>
+              <ChevronRight className="cabinet-chev size-4" />
+            </button>
+          </div>
+        </section>
 
-        <button type="button" className="row glass" onClick={onCheckUpdate}>
-          <RefreshCw className="size-5" /> <span className="grow">Обновить приложение</span>
-        </button>
-
-        <button type="button" className="install-card glass" onClick={onInstall}>
-          <span className="phone-badge">
+        <button type="button" className="cabinet-row glass" onClick={onInstall}>
+          <span className="cabinet-ico" aria-hidden="true">
             <Smartphone className="size-5" />
           </span>
           <span className="grow">
             <strong>Установи Wishlist как приложение</strong>
             <small>Работает офлайн, быстро и всегда под рукой.</small>
           </span>
-          <ChevronRight className="size-4 shrink-0" />
+          <ChevronRight className="cabinet-chev size-4" />
         </button>
       </div>
     </section>
