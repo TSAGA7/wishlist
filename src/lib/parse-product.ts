@@ -1,3 +1,4 @@
+import { canonicalUrl } from "@/lib/draft";
 import { parseProductHtml, type ProductDraft } from "@/lib/product-html";
 
 export interface ParseResult extends ProductDraft {
@@ -17,13 +18,10 @@ function fail(error: string): ParseResult {
 }
 
 function normalizeUrl(raw: string): URL | null {
-  const value = raw.trim();
+  const value = canonicalUrl(raw);
   if (!value) return null;
-  const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
   try {
-    const url = new URL(withScheme);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url;
+    return new URL(value);
   } catch {
     return null;
   }
@@ -31,14 +29,19 @@ function normalizeUrl(raw: string): URL | null {
 
 export async function parseProduct(input: { data: { url: string } }): Promise<ParseResult> {
   const url = normalizeUrl(input?.data?.url ?? "");
-  if (!url) return fail("Это не похоже на ссылку");
+  if (!url) return fail("Некорректная ссылка");
   try {
-    const res = await fetch(url.toString(), { mode: "cors" });
-    if (!res.ok) return fail("Страница не открылась. Название и цену можно вписать самим");
+    const res = await fetch(url.toString(), { mode: "cors", signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return fail("Не удалось прочитать страницу");
     const html = await res.text();
     const draft = parseProductHtml(html, url.toString());
+    if (!draft.title && draft.price == null && !draft.image) return fail("На странице нет названия и цены");
     return { ...draft, error: null };
-  } catch {
-    return fail("Магазин не отдаёт данные напрямую. Название и цену можно вписать самим");
+  } catch (error) {
+    const name = error instanceof DOMException ? error.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      return fail("Сайт не ответил. Проверьте ссылку или попробуйте позже.");
+    }
+    return fail("Не удалось прочитать страницу");
   }
 }

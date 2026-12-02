@@ -1,6 +1,16 @@
-import { useMemo, useState } from "react";
-import { ChevronLeft, Folder, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, Folder, ListChecks, Plus, Trash2, X } from "lucide-react";
+import { countChecklists } from "@/database/wishlist-db";
 import { formatMoney } from "@/lib/money";
+
+function listsWord(count: number): string {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs > 10 && abs < 20) return "списков";
+  if (last === 1) return "список";
+  if (last >= 2 && last <= 4) return "списка";
+  return "списков";
+}
 
 function objectsLabel(count: number): string {
   const abs = Math.abs(count) % 100;
@@ -27,6 +37,7 @@ export function CollectionsScreen({
   onSave,
   onDelete,
   onOpenWish,
+  onOpenChecklists,
 }: {
   collections: Collection[];
   wishes: Wish[];
@@ -34,9 +45,15 @@ export function CollectionsScreen({
   onSave: (collection: Collection) => Promise<boolean>;
   onDelete: (collection: Collection) => Promise<void>;
   onOpenWish: (wish: Wish) => void;
+  onOpenChecklists: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<CollectionDraft | null>(null);
+  const [checklistCount, setChecklistCount] = useState(0);
+
+  useEffect(() => {
+    void countChecklists().then(setChecklistCount).catch(() => undefined);
+  }, []);
 
   const selected = collections.find((c) => c.id === selectedId) ?? null;
   const selectedWishes = useMemo(
@@ -214,6 +231,17 @@ export function CollectionsScreen({
       </div>
 
       <div className="cards">
+        <button type="button" className="wish glass" onClick={onOpenChecklists}>
+          <span className="thumb thumb-fallback checklist-mark">
+            <ListChecks className="size-5" />
+          </span>
+          <span className="wish-copy">
+            <strong>Чек-листы</strong>
+            <span className="wish-price">
+              {checklistCount} {listsWord(checklistCount)}
+            </span>
+          </span>
+        </button>
         {collections.length === 0 ? (
           <div className="empty-card glass">
             <strong>Нет подборок</strong>

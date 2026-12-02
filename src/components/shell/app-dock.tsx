@@ -6,6 +6,7 @@ import type { AppSettings, DockTab, Screen } from "@/types/wishlist";
 
 function dockCurrent(screen: Screen): DockTab | null {
   if (screen === "archive") return "cabinet";
+  if (screen === "checklists") return "collections";
   if (screen === "home" || screen === "map" || screen === "collections" || screen === "cabinet") return screen;
   return null;
 }
@@ -28,7 +29,7 @@ export function AppDock({
   const mid = Math.ceil(items.length / 2);
   const left = items.slice(0, mid);
   const right = items.slice(mid);
-  const columns = `${left.map(() => "minmax(0, 1fr)").join(" ")} auto ${right.map(() => "minmax(0, 1fr)").join(" ")}`.trim();
+  const columns = [...left.map(() => "minmax(0, 1fr)"), "3.55rem", ...right.map(() => "minmax(0, 1fr)")].join(" ");
   const held = useRef(false);
   const timer = useRef<number | null>(null);
 

@@ -6,6 +6,7 @@ import { readThemeMode, setTheme } from "@/components/theme-boot";
 import { UpdatePrompt } from "@/components/update-prompt";
 import { AppDock, SideNav } from "@/components/shell/app-dock";
 import { CollectionsScreen } from "@/features/collections/collections-screen";
+import { ChecklistsScreen } from "@/features/checklists/checklists-screen";
 import { CosmicMap } from "@/features/cosmic/cosmic-map";
 import { AddChoiceSheet } from "@/features/wishes/add-choice-sheet";
 import { CompletedModal } from "@/features/wishes/completed-modal";
@@ -236,8 +237,11 @@ export function WishlistApp() {
               onSave={store.saveCollection}
               onDelete={store.deleteCollection}
               onOpenWish={(wish) => setOverlay({ kind: "view", wish })}
+              onOpenChecklists={() => navigate("checklists")}
             />
           ) : null}
+
+          {screen === "checklists" ? <ChecklistsScreen onBack={() => navigate("collections")} /> : null}
 
         </div>
       )}

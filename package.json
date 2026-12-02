@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --import ./scripts/register-alias.mjs --test src/lib/checklist-import.test.ts src/lib/parse-product.test.ts src/lib/money.test.ts"
   },
   "dependencies": {
     "dexie": "^4.0.11",

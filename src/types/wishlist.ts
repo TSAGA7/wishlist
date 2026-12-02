@@ -2,9 +2,9 @@ import type { Currency } from "@/lib/money";
 
 export type WishKind = "purchase" | "trip" | "venue" | "place" | "event";
 export type Priority = "low" | "medium" | "high" | "critical";
-export type Screen = "home" | "map" | "collections" | "archive" | "cabinet";
-/** Bottom-bar tabs. Archive stays a screen, reached from the cabinet. */
-export type DockTab = Exclude<Screen, "archive">;
+export type Screen = "home" | "map" | "collections" | "archive" | "cabinet" | "checklists";
+/** Bottom-bar tabs. Archive and checklists are screens reached from elsewhere. */
+export type DockTab = Exclude<Screen, "archive" | "checklists">;
 export type HomeFilter = "all" | "purchases" | "trips" | "venues" | "places" | "events";
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -51,6 +51,25 @@ export interface Wish {
   eventDate: string | null;
   mapX?: number | null;
   mapY?: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Checklist {
+  id: string;
+  title: string;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ChecklistItem {
+  id: string;
+  checklistId: string;
+  text: string;
+  note: string;
+  done: boolean;
+  order: number;
   createdAt: number;
   updatedAt: number;
 }

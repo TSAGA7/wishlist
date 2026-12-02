@@ -1,17 +1,20 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Currency } from "@/lib/money";
+import { parseChecklistLines } from "@/lib/checklist-import";
 import { isWishKind } from "@/lib/kinds";
 import { normalizeSettings } from "@/lib/navigation";
 import {
   DEFAULT_DOCK_ORDER,
   type AppSettings,
+  type Checklist,
+  type ChecklistItem,
   type Collection,
   type DockTab,
   type ThemeMode,
   type Wish,
 } from "@/types/wishlist";
 
-export type { Collection, Priority, SavingOperation, Wish, WishKind } from "@/types/wishlist";
+export type { Checklist, ChecklistItem, Collection, Priority, SavingOperation, Wish, WishKind } from "@/types/wishlist";
 
 interface MetaRow {
   key: string;
@@ -35,6 +38,8 @@ type WishlistDB = Dexie & {
   collections: EntityTable<Collection, "id">;
   meta: EntityTable<MetaRow, "key">;
   photos: EntityTable<PhotoRow, "id">;
+  checklists: EntityTable<Checklist, "id">;
+  checklistItems: EntityTable<ChecklistItem, "id">;
 };
 
 let db: WishlistDB | null = null;
@@ -134,6 +139,14 @@ function database(): WishlistDB {
           });
         }
       });
+    next.version(5).stores({
+      wishes: "id, order, updatedAt, kind, collectionId, priority, archived, completed",
+      collections: "id, order",
+      meta: "key",
+      photos: "id, createdAt",
+      checklists: "id, order, updatedAt",
+      checklistItems: "id, checklistId, order",
+    });
     db = next;
   }
   return db;
@@ -322,3 +335,123 @@ export async function replaceWishlist(
 }
 
 export { DEFAULT_NAME };
+
+export async function loadChecklists(): Promise<{ lists: Checklist[]; items: ChecklistItem[] }> {
+  const store = database();
+  const [lists, items] = await Promise.all([
+    store.checklists.orderBy("order").toArray(),
+    store.checklistItems.orderBy("order").toArray(),
+  ]);
+  return { lists, items };
+}
+
+export async function countChecklists(): Promise<number> {
+  return database().checklists.count();
+}
+
+export async function createChecklist(title: string, rawItems: string): Promise<string> {
+  const store = database();
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const lines = parseChecklistLines(rawItems);
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    const order = await store.checklists.count();
+    await store.checklists.add({
+      id,
+      title: title.trim().slice(0, 80),
+      order,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (lines.length) {
+      await store.checklistItems.bulkAdd(
+        lines.map((text, index) => ({
+          id: crypto.randomUUID(),
+          checklistId: id,
+          text: text.slice(0, 240),
+          note: "",
+          done: false,
+          order: index,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
+    }
+  });
+  return id;
+}
+
+export async function addChecklistItem(checklistId: string, text: string): Promise<void> {
+  const trimmed = text.trim().slice(0, 240);
+  if (!trimmed) return;
+  const store = database();
+  const now = Date.now();
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    const existing = await store.checklistItems.where("checklistId").equals(checklistId).toArray();
+    const order = existing.reduce((max, item) => Math.max(max, item.order), -1) + 1;
+    await store.checklistItems.add({
+      id: crypto.randomUUID(),
+      checklistId,
+      text: trimmed,
+      note: "",
+      done: false,
+      order,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await store.checklists.update(checklistId, { updatedAt: now });
+  });
+}
+
+export async function toggleChecklistItem(id: string, done: boolean): Promise<void> {
+  const store = database();
+  const item = await store.checklistItems.get(id);
+  if (!item) return;
+  const now = Date.now();
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    await store.checklistItems.update(id, { done, updatedAt: now });
+    await store.checklists.update(item.checklistId, { updatedAt: now });
+  });
+}
+
+export async function saveChecklistItemNote(id: string, note: string): Promise<void> {
+  const store = database();
+  const item = await store.checklistItems.get(id);
+  if (!item) return;
+  const now = Date.now();
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    await store.checklistItems.update(id, { note: note.trim().slice(0, 500), updatedAt: now });
+    await store.checklists.update(item.checklistId, { updatedAt: now });
+  });
+}
+
+export async function renameChecklistItem(id: string, text: string): Promise<void> {
+  const trimmed = text.trim().slice(0, 240);
+  if (!trimmed) return;
+  const store = database();
+  const item = await store.checklistItems.get(id);
+  if (!item) return;
+  const now = Date.now();
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    await store.checklistItems.update(id, { text: trimmed, updatedAt: now });
+    await store.checklists.update(item.checklistId, { updatedAt: now });
+  });
+}
+
+export async function removeChecklistItem(id: string): Promise<void> {
+  const store = database();
+  const item = await store.checklistItems.get(id);
+  if (!item) return;
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    await store.checklistItems.delete(id);
+    await store.checklists.update(item.checklistId, { updatedAt: Date.now() });
+  });
+}
+
+export async function removeChecklist(id: string): Promise<void> {
+  const store = database();
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    await store.checklistItems.where("checklistId").equals(id).delete();
+    await store.checklists.delete(id);
+  });
+}

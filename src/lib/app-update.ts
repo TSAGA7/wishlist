@@ -7,6 +7,15 @@ import { useSyncExternalStore } from "react";
 export type UpdateState = { kind: "none" } | { kind: "ready" };
 
 let state: UpdateState = { kind: "none" };
+
+try {
+  if (sessionStorage.getItem("wishlist-update-preview") === "1") {
+    sessionStorage.removeItem("wishlist-update-preview");
+    state = { kind: "ready" };
+  }
+} catch {
+  // Private mode can block sessionStorage. The real update prompt does not need it.
+}
 const listeners = new Set<() => void>();
 
 function setState(next: UpdateState) {

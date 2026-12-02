@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
 import {
   CalendarDays,
-  Camera,
   Check,
+  Image as ImageIcon,
   ImagePlus,
   Link2,
   MapPin,
   Plane,
+  Plus,
   ShoppingBag,
   Trash2,
   UtensilsCrossed,
@@ -15,7 +16,7 @@ import {
 import { OverlayFrame, useOverlayClose } from "@/components/overlay-frame";
 import { putPhoto, removePhoto } from "@/database/wishlist-db";
 import { Thumb } from "@/features/wishes/thumb";
-import { canonicalUrl, hostOf } from "@/lib/draft";
+import { canonicalUrl } from "@/lib/draft";
 import { kindLabel } from "@/lib/kinds";
 import { CURRENCIES, currencyLabel, type Currency } from "@/lib/money";
 import { parseProduct } from "@/lib/parse-product";
@@ -61,36 +62,42 @@ function EditorSheetBody({
   onSave: (draft: WishDraft) => void;
 }) {
   const dismiss = useOverlayClose() ?? onClose;
-  const [form, setForm] = useState(() => cleanDraft(draft));
+  const initial = cleanDraft(draft);
+  const [form, setForm] = useState(initial);
   const [parsing, setParsing] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
+  const [linkState, setLinkState] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [priceOpen, setPriceOpen] = useState(initial.price.trim() !== "");
   const fileRef = useRef<HTMLInputElement>(null);
   const lastParsed = useRef("");
+
+  function markLinkError(message: string) {
+    setLinkState("error");
+    setLinkError(message);
+  }
 
   async function pull(raw: string, force: boolean) {
     const trimmed = raw.trim();
     if (!trimmed) {
-      setStatus("Вставьте ссылку или заполните поля сами");
+      markLinkError("Некорректная ссылка");
       return;
     }
     const url = canonicalUrl(trimmed);
     if (!url) {
-      setStatus("Нужна обычная ссылка http или https");
+      markLinkError("Некорректная ссылка");
       return;
     }
     setForm((current) => (current.url === url ? current : { ...current, url }));
     if (!force && url === lastParsed.current) return;
     lastParsed.current = url;
     setParsing(true);
-    setStatus("Смотрим страницу…");
+    setLinkState("loading");
+    setLinkError(null);
     try {
       const result = await parseProduct({ data: { url } });
       if (result.error) {
-        setStatus("Не удалось прочитать страницу. Можно заполнить вручную");
-        return;
-      }
-      if (!result.title && result.price == null && !result.image) {
-        setStatus("На странице нет названия и цены — впишите их сами");
+        markLinkError(result.error);
         return;
       }
       setForm((current) => {
@@ -105,9 +112,11 @@ function EditorSheetBody({
           priceAuto: takePrice ? true : current.priceAuto,
         };
       });
-      setStatus(hostOf(url) ? `Подтянули со страницы ${hostOf(url)}` : "Подтянули, что нашлось");
+      if (result.price != null) setPriceOpen(true);
+      setLinkState("ok");
+      setLinkError(null);
     } catch {
-      setStatus("Страница не открылась. Можно заполнить вручную");
+      markLinkError("Не удалось прочитать страницу");
     } finally {
       setParsing(false);
     }
@@ -119,9 +128,9 @@ function EditorSheetBody({
       if (form.image?.startsWith("idb:")) await removePhoto(form.image);
       const ref = await putPhoto(file);
       setForm((current) => ({ ...current, image: ref }));
-      setStatus("Фотография добавлена");
+      setPhotoError(null);
     } catch {
-      setStatus("Не удалось сохранить фотографию");
+      setPhotoError("Не удалось сохранить фотографию");
     }
   }
 
@@ -185,7 +194,12 @@ function EditorSheetBody({
                     autoCorrect="off"
                     spellCheck={false}
                     placeholder="https://"
-                    onChange={(event) => setForm({ ...form, url: event.target.value })}
+                    onChange={(event) => {
+                      setLinkState("idle");
+                      setLinkError(null);
+                      lastParsed.current = "";
+                      setForm({ ...form, url: event.target.value });
+                    }}
                     onBlur={(event) => {
                       const canonical = canonicalUrl(event.currentTarget.value);
                       if (canonical) {
@@ -193,7 +207,7 @@ function EditorSheetBody({
                         void pull(canonical, false);
                         return;
                       }
-                      if (event.currentTarget.value.trim()) setStatus("Нужна обычная ссылка http или https");
+                      if (event.currentTarget.value.trim()) markLinkError("Некорректная ссылка");
                     }}
                     onPaste={(event) => {
                       const text = event.clipboardData.getData("text");
@@ -201,15 +215,21 @@ function EditorSheetBody({
                       event.preventDefault();
                       const canonical = canonicalUrl(text);
                       if (!canonical) {
-                        setForm((current) => ({ ...current, url: "" }));
-                        setStatus("Нужна обычная ссылка http или https");
+                        setForm((current) => ({ ...current, url: text.trim() }));
+                        markLinkError("Некорректная ссылка");
                         return;
                       }
                       setForm((current) => ({ ...current, url: canonical }));
                       void pull(canonical, false);
                     }}
-                    className="field url-field"
+                    className={`field url-field ${linkState === "error" ? "url-field-bad" : ""}`}
+                    aria-invalid={linkState === "error"}
                   />
+                  <span className="url-mark">
+                    {linkState === "loading" ? <span className="photo-spinner" role="status" aria-label="Проверяем ссылку" /> : null}
+                    {linkState === "ok" ? <Check className="size-4 url-mark-ok" aria-label="Ссылка обработана" /> : null}
+                    {linkState === "error" ? <X className="size-4 url-mark-bad" aria-label="Ссылку не удалось обработать" /> : null}
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -220,7 +240,7 @@ function EditorSheetBody({
                   {parsing ? "…" : "Найти"}
                 </button>
               </span>
-              <span className="mt-1 block min-h-5 text-sm text-muted">{status}</span>
+              {linkError ? <span className="url-error">{linkError}</span> : null}
             </label>
           ) : null}
 
@@ -238,9 +258,15 @@ function EditorSheetBody({
           <div className="photo-block">
             <span className="label">Фотография</span>
             <div className="photo-preview glass">
-              <span className="thumb thumb-fallback photo-preview__img">
-                <Thumb src={form.image} kind={form.kind} priority />
-              </span>
+              {form.image ? (
+                <span className="thumb thumb-fallback photo-preview__img">
+                  <Thumb src={form.image} kind={form.kind} priority />
+                </span>
+              ) : (
+                <span className="photo-empty" aria-hidden="true">
+                  <ImageIcon className="size-5" />
+                </span>
+              )}
               <div className="photo-preview__actions">
                 <button type="button" className="find-btn" onClick={() => fileRef.current?.click()}>
                   <ImagePlus className="size-4" /> {form.image ? "Изменить" : "Добавить"}
@@ -249,13 +275,10 @@ function EditorSheetBody({
                   <button type="button" className="icon-btn" aria-label="Удалить фото" onClick={() => void clearImage()}>
                     <Trash2 className="size-4" />
                   </button>
-                ) : (
-                  <span className="text-sm text-muted inline-flex items-center gap-1">
-                    <Camera className="size-3.5" /> или из ссылки
-                  </span>
-                )}
+                ) : null}
               </div>
             </div>
+            {photoError ? <span className="url-error">{photoError}</span> : null}
             <input
               ref={fileRef}
               type="file"
@@ -269,32 +292,50 @@ function EditorSheetBody({
             />
           </div>
 
-          <div className="price-row">
-            <label className="min-w-0 flex-1">
-              <span className="label">{form.kind === "trip" ? "Бюджет" : "Цена"}</span>
-              <input
-                inputMode="decimal"
-                value={textOr(form.price, "")}
-                placeholder="0"
-                onChange={(event) => setForm({ ...form, price: event.target.value, priceAuto: false })}
-                className="field tabular-nums"
-              />
-            </label>
-            <label className="currency-field">
-              <span className="label">Валюта</span>
-              <select
-                className="field"
-                value={form.currency}
-                onChange={(event) => setForm({ ...form, currency: event.target.value as Currency })}
+          {priceOpen ? (
+            <div className="price-block">
+              <div className="price-row">
+                <label className="min-w-0 flex-1">
+                  <span className="label">{form.kind === "trip" ? "Бюджет" : "Цена"}</span>
+                  <input
+                    inputMode="decimal"
+                    value={textOr(form.price, "")}
+                    placeholder="Сумма"
+                    onChange={(event) => setForm({ ...form, price: event.target.value, priceAuto: false })}
+                    className="field tabular-nums"
+                  />
+                </label>
+                <label className="currency-field">
+                  <span className="label">Валюта</span>
+                  <select
+                    className="field"
+                    value={form.currency}
+                    onChange={(event) => setForm({ ...form, currency: event.target.value as Currency })}
+                  >
+                    {CURRENCIES.map((code) => (
+                      <option key={code} value={code}>
+                        {currencyLabel(code)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <button
+                type="button"
+                className="add-price"
+                onClick={() => {
+                  setPriceOpen(false);
+                  setForm((current) => ({ ...current, price: "", priceAuto: false }));
+                }}
               >
-                {CURRENCIES.map((code) => (
-                  <option key={code} value={code}>
-                    {currencyLabel(code)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+                Убрать цену
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="add-price" onClick={() => setPriceOpen(true)}>
+              <Plus className="size-4" /> Цена
+            </button>
+          )}
 
           <label className="block">
             <span className="label">Приоритет</span>
