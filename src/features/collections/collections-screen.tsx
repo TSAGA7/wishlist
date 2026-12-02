@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { countChecklists, getPhotoBlob, putPhoto, removePhoto } from "@/database/wishlist-db";
+import { AnchoredPopover } from "@/components/anchored-popover";
 import { canonicalUrl, emptyCollectionDraft } from "@/lib/draft";
 import { formatMoney } from "@/lib/money";
 
@@ -66,10 +67,17 @@ export function CollectionsScreen({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<CollectionDraft | null>(null);
   const [checklistCount, setChecklistCount] = useState(0);
+  const [coverMenu, setCoverMenu] = useState(false);
+  const coverAnchor = useRef<HTMLButtonElement>(null);
+  const detailFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void countChecklists().then(setChecklistCount).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    setCoverMenu(false);
+  }, [selectedId]);
 
   const selected = collections.find((c) => c.id === selectedId) ?? null;
   const selectedWishes = useMemo(
@@ -85,6 +93,13 @@ export function CollectionsScreen({
     });
     return [...byCurrency.entries()];
   }, [selectedWishes]);
+
+  async function replaceSelectedCover(next: string | null) {
+    if (!selected) return;
+    const previous = selected.coverImage;
+    const ok = await onSave({ ...selected, coverImage: next, updatedAt: Date.now() });
+    if (ok && previous?.startsWith("idb:") && previous !== next) await removePhoto(previous);
+  }
 
   async function submitDraft(draft: CollectionDraft) {
     const title = draft.title.trim();
@@ -155,6 +170,53 @@ export function CollectionsScreen({
           }}
         >
           {selected.coverImage ? <CoverImage src={selected.coverImage} /> : null}
+          <button
+            ref={coverAnchor}
+            type="button"
+            className="cover-tile"
+            aria-label={selected.coverImage ? "Обложка подборки" : "Добавить обложку"}
+            aria-expanded={selected.coverImage ? coverMenu : undefined}
+            onClick={() => {
+              if (selected.coverImage) setCoverMenu((open) => !open);
+              else detailFileRef.current?.click();
+            }}
+          >
+            {selected.coverImage ? <CoverImage src={selected.coverImage} /> : <ImagePlus className="size-5" />}
+          </button>
+          <input
+            ref={detailFileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file?.type.startsWith("image/")) return;
+              void putPhoto(file).then((ref) => replaceSelectedCover(ref));
+            }}
+          />
+          <AnchoredPopover anchor={coverAnchor} open={coverMenu} label="Обложка" onClose={() => setCoverMenu(false)}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setCoverMenu(false);
+                detailFileRef.current?.click();
+              }}
+            >
+              <ImagePlus className="size-4" /> Заменить
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setCoverMenu(false);
+                void replaceSelectedCover(null);
+              }}
+            >
+              <Trash2 className="size-4" /> Удалить
+            </button>
+          </AnchoredPopover>
           <div className="collection-hero-copy">
             <h2>{selected.title}</h2>
             <p>
@@ -334,6 +396,8 @@ function CollectionEditor({
 }) {
   const [form, setForm] = useState(draft);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [tileMenu, setTileMenu] = useState(false);
+  const tileRef = useRef<HTMLButtonElement>(null);
   const [link, setLink] = useState("");
   const [coverNote, setCoverNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -386,13 +450,46 @@ function CollectionEditor({
           }}
         >
           <div className="collection-head">
-            <span className="collection-cover" style={{ background: `${form.color}55` }}>
+            <button
+              ref={tileRef}
+              type="button"
+              className="collection-cover"
+              style={{ background: `${form.color}55` }}
+              aria-label={form.coverImage ? "Обложка" : "Добавить обложку"}
+              aria-expanded={form.coverImage ? tileMenu : undefined}
+              onClick={() => {
+                if (form.coverImage) setTileMenu((open) => !open);
+                else fileRef.current?.click();
+              }}
+            >
               {form.coverImage ? (
                 <CoverImage src={form.coverImage} className="collection-cover__img" />
               ) : (
                 <ImagePlus className="size-5" />
               )}
-            </span>
+            </button>
+            <AnchoredPopover anchor={tileRef} open={tileMenu} label="Обложка" onClose={() => setTileMenu(false)}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setTileMenu(false);
+                  fileRef.current?.click();
+                }}
+              >
+                <ImagePlus className="size-4" /> Заменить
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setTileMenu(false);
+                  void replaceCover(null);
+                }}
+              >
+                <Trash2 className="size-4" /> Удалить
+              </button>
+            </AnchoredPopover>
             <div className="collection-head__fields">
               <label className="block">
                 <span className="label">Название</span>

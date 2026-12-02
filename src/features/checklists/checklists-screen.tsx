@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ClipboardPaste, ListChecks, MoreHorizontal, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ClipboardPaste, ListChecks, MoreHorizontal, Pencil, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { AnchoredPopover } from "@/components/anchored-popover";
 import {
   addChecklistItem,
   createChecklist,
@@ -308,6 +309,7 @@ function ChecklistDetail({
   const [editText, setEditText] = useState("");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const menuAnchor = useRef<HTMLButtonElement | null>(null);
 
   async function saveNote() {
     if (!noteId) return;
@@ -325,116 +327,141 @@ function ChecklistDetail({
         <h1>{list.title}</h1>
         <span />
       </div>
-      <div className="check-summary glass">
-        <strong>
-          {done} из {items.length} · {percent}%
-        </strong>
-        <span className="check-bar" aria-hidden="true">
+      <div className="check-hero">
+        <div className="check-hero__row">
+          <strong>
+            {done} из {items.length}
+          </strong>
+          <span>{percent}%</span>
+        </div>
+        <span className="check-bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <i style={{ width: `${percent}%` }} />
         </span>
+        {items.length > 0 && percent === 100 ? <p className="check-hero__done">Всё отмечено</p> : null}
       </div>
-      {items.length === 0 ? <p className="check-count">В списке пока нет пунктов. Добавьте первый.</p> : null}
-      <ul className="check-items">
-        {items.map((item) => (
-          <li key={item.id} className={item.done ? "is-done" : ""}>
-            <button
-              type="button"
-              className={`check-dot ${item.done ? "is-on" : ""}`}
-              aria-pressed={item.done}
-              aria-label={item.done ? "Снять отметку" : "Отметить пункт"}
-              onClick={() => void toggleChecklistItem(item.id, !item.done).then(onChange)}
-            >
-              {item.done ? <Check className="size-3.5" /> : null}
-            </button>
-            {editId === item.id ? (
-              <form
-                className="check-edit"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void renameChecklistItem(item.id, editText).then(async () => {
-                    setEditId(null);
-                    await onChange();
-                  });
-                }}
-              >
-                <input className="field" value={editText} onChange={(event) => setEditText(event.target.value)} />
-                <button type="submit" className="find-btn">
-                  Сохранить
-                </button>
-              </form>
-            ) : (
+      {items.length === 0 && !adding ? (
+        <div className="check-blank">
+          <p>В списке пока нет пунктов.</p>
+          <button type="button" className="save" onClick={() => setAdding(true)}>
+            Добавить пункт
+          </button>
+        </div>
+      ) : (
+        <ul className="check-items">
+          {items.map((item) => (
+            <li key={item.id} className={item.done ? "is-done" : ""}>
               <button
                 type="button"
-                className="check-text"
+                className={`check-dot ${item.done ? "is-on" : ""}`}
+                aria-pressed={item.done}
+                aria-label={item.done ? "Снять отметку" : "Отметить пункт"}
                 onClick={() => void toggleChecklistItem(item.id, !item.done).then(onChange)}
               >
-                {item.text}
-                {item.note ? <StickyNote className="size-3.5" aria-label="Есть заметка" /> : null}
+                <span aria-hidden="true">{item.done ? <Check className="size-3.5" /> : null}</span>
               </button>
-            )}
-            <button
-              type="button"
-              className="icon-btn check-more"
-              aria-label="Действия пункта"
-              aria-expanded={menuId === item.id}
-              onClick={() => setMenuId((current) => (current === item.id ? null : item.id))}
-            >
-              <MoreHorizontal className="size-4" />
-            </button>
-            {menuId === item.id ? (
-              <div className="check-menu glass" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuId(null);
-                    setNoteId(item.id);
-                    setNote(item.note);
-                  }}
-                >
-                  <StickyNote className="size-4" /> Заметка
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuId(null);
-                    setEditId(item.id);
-                    setEditText(item.text);
-                  }}
-                >
-                  Изменить
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuId(null);
-                    void removeChecklistItem(item.id).then(onChange);
-                  }}
-                >
-                  <Trash2 className="size-4" /> Удалить
-                </button>
+              <div className="check-copy">
+                {editId === item.id ? (
+                  <form
+                    className="check-edit"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void renameChecklistItem(item.id, editText).then(async () => {
+                        setEditId(null);
+                        await onChange();
+                      });
+                    }}
+                  >
+                    <input className="field" value={editText} onChange={(event) => setEditText(event.target.value)} />
+                    <button type="submit" className="find-btn">
+                      Сохранить
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    className="check-text"
+                    onClick={() => void toggleChecklistItem(item.id, !item.done).then(onChange)}
+                  >
+                    {item.text}
+                  </button>
+                )}
+                {item.note && noteId !== item.id ? <p className="check-note-preview">{item.note}</p> : null}
               </div>
-            ) : null}
-            {noteId === item.id ? (
-              <form
-                className="check-note"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveNote();
+              <button
+                type="button"
+                className="check-more"
+                aria-label="Действия пункта"
+                aria-expanded={menuId === item.id}
+                onClick={(event) => {
+                  menuAnchor.current = event.currentTarget;
+                  setMenuId((current) => (current === item.id ? null : item.id));
                 }}
               >
-                <span className="label">Заметка</span>
-                <textarea className="field" rows={3} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
-                <button type="submit" className="save">
-                  Сохранить
-                </button>
-              </form>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+                <MoreHorizontal className="size-4" />
+              </button>
+              {noteId === item.id ? (
+                <form
+                  className="check-note"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveNote();
+                  }}
+                >
+                  <span className="label">Заметка</span>
+                  <textarea className="field" rows={3} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+                  <button type="submit" className="save">
+                    Сохранить
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <AnchoredPopover
+        anchor={menuAnchor}
+        open={menuId != null}
+        label="Действия пункта"
+        onClose={() => setMenuId(null)}
+      >
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            const item = items.find((entry) => entry.id === menuId);
+            setMenuId(null);
+            if (!item) return;
+            setNoteId(item.id);
+            setNote(item.note);
+          }}
+        >
+          <StickyNote className="size-4" /> Заметка
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            const item = items.find((entry) => entry.id === menuId);
+            setMenuId(null);
+            if (!item) return;
+            setEditId(item.id);
+            setEditText(item.text);
+          }}
+        >
+          <Pencil className="size-4" /> Изменить
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            const id = menuId;
+            setMenuId(null);
+            if (id) void removeChecklistItem(id).then(onChange);
+          }}
+        >
+          <Trash2 className="size-4" /> Удалить
+        </button>
+      </AnchoredPopover>
       {adding ? (
         <form
           className="check-add"
@@ -455,11 +482,11 @@ function ChecklistDetail({
             <X className="size-4" />
           </button>
         </form>
-      ) : (
-        <button type="button" className="check-fab" aria-label="Добавить пункт" onClick={() => setAdding(true)}>
-          <Plus className="size-5" />
+      ) : items.length > 0 ? (
+        <button type="button" className="check-add-main" onClick={() => setAdding(true)}>
+          <Plus className="size-4" /> Добавить пункт
         </button>
-      )}
+      ) : null}
     </section>
   );
 }

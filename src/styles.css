@@ -1312,7 +1312,7 @@ html.light .chip {
 .collection-hero-copy {
   position: relative;
   z-index: 1;
-  padding: 1.2rem;
+  padding: 1.2rem 5.6rem 1.2rem 1.2rem;
 }
 
 .collection-hero-copy h2 {
@@ -2900,19 +2900,53 @@ html.light .side button[aria-current="page"] {
   padding-left: 1.15rem;
 }
 
-.check-summary {
+/*
+  Checklist detail. Wishlist is a personal list of wishes and plans, used one-handed.
+  The screen should read as a travel notebook: the title stays in the nav, progress is a
+  thin line under it (0% is quiet, 100% says «Всё отмечено»), and items are one row rhythm.
+  Tokens: ink --text, pearl rows on the lilac paper, accent #6d4dff only on the add action,
+  done #2fbe78, hairline borders, radius 1rem, row gap 0.45rem. Motion is 160–220ms.
+*/
+.check-hero {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 0.9rem 1rem;
-  border-radius: 1.15rem;
+  gap: 0.45rem;
+  margin: 0.15rem 0 0.85rem;
+}
+
+.check-hero__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.check-hero__row strong {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.check-hero__done {
+  margin: 0;
+  color: #1f9d62;
+  font-size: 0.88rem;
+}
+
+html.dark .check-hero__done {
+  color: #7dcea0;
 }
 
 .check-bar {
   display: block;
-  height: 0.4rem;
+  height: 0.28rem;
   overflow: hidden;
   border-radius: 999px;
+  background: rgba(109, 77, 255, 0.12);
+}
+
+html.dark .check-bar {
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -2920,71 +2954,117 @@ html.light .side button[aria-current="page"] {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #6d4dff, #3dce8a);
+  background: #2fbe78;
+  transition: width 220ms ease;
+}
+
+.check-blank {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem 0.2rem 0.4rem;
+}
+
+.check-blank p {
+  margin: 0;
+  color: var(--muted);
 }
 
 .check-items {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.45rem;
 }
 
 .check-items li {
-  position: relative;
   display: grid;
-  grid-template-columns: 1.7rem minmax(0, 1fr) 2.2rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.15rem;
+  min-height: 3.15rem;
+  padding: 0.2rem 0.15rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(28, 32, 52, 0.06);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+html.dark .check-items li {
+  border-color: var(--stroke);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .check-dot {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  color: white;
+}
+
+.check-dot > span {
   display: grid;
   width: 1.45rem;
   height: 1.45rem;
   place-items: center;
   border-radius: 999px;
-  border: 1.5px solid var(--stroke);
-  color: white;
+  border: 1.5px solid rgba(92, 101, 120, 0.45);
+  transition: background 160ms ease, border-color 160ms ease;
 }
 
-.check-dot.is-on {
+.check-dot.is-on > span {
   border-color: transparent;
-  background: #3dce8a;
+  background: #2fbe78;
+}
+
+.check-dot:active > span {
+  transform: scale(0.94);
+}
+
+.check-copy {
+  min-width: 0;
 }
 
 .check-text {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.35rem;
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.35rem 0;
   text-align: left;
   line-height: 1.3;
 }
 
 .check-items li.is-done .check-text {
-  color: var(--muted);
+  color: var(--text);
   text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(23, 26, 34, 0.42);
 }
 
-.check-menu {
-  position: absolute;
-  z-index: 5;
-  top: 2.2rem;
-  right: 0;
+html.dark .check-items li.is-done .check-text {
+  text-decoration-color: rgba(245, 247, 251, 0.5);
+}
+
+.check-note-preview {
+  margin: -0.35rem 0 0.35rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-more {
   display: grid;
-  min-width: 9.5rem;
-  padding: 0.35rem;
-  border-radius: 0.9rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: auto;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--muted);
 }
 
-.check-menu button {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  height: 2.3rem;
-  padding: 0 0.6rem;
-  border-radius: 0.65rem;
-  text-align: left;
+.check-more[aria-expanded="true"] {
+  color: var(--text);
+  background: rgba(109, 77, 255, 0.12);
 }
 
 .check-note,
@@ -2999,18 +3079,29 @@ html.light .side button[aria-current="page"] {
 .check-note {
   flex-direction: column;
   align-items: stretch;
+  padding: 0 0.7rem 0.7rem;
 }
 
-.check-fab {
-  display: grid;
-  width: 3rem;
+.check-add-main {
+  display: inline-flex;
+  width: 100%;
   height: 3rem;
-  margin: 0.4rem 0 0 auto;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.7rem;
   border-radius: 999px;
   color: white;
+  font-weight: 700;
   background: linear-gradient(180deg, var(--accent-2), var(--accent));
-  box-shadow: 0 8px 18px rgba(109, 77, 255, 0.4);
+  box-shadow: 0 10px 22px rgba(109, 77, 255, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-bar i,
+  .check-dot > span {
+    transition: none;
+  }
 }
 
 .sheet.collection-sheet {
@@ -3060,14 +3151,107 @@ html.light .side button[aria-current="page"] {
   min-height: 4.4rem;
 }
 
-.collection-cover {
+.collection-cover,
+.cover-tile {
   display: grid;
   width: 4.6rem;
   height: 4.6rem;
   place-items: center;
   overflow: hidden;
+  padding: 0;
   border-radius: 1rem;
   color: white;
+}
+
+.cover-tile {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  right: 0.75rem;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  background: rgba(20, 16, 32, 0.28);
+  box-shadow: 0 8px 18px rgba(20, 16, 40, 0.22);
+}
+
+.cover-tile img,
+.collection-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.anchor-pop {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  min-width: 9.6rem;
+  padding: 0.3rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--stroke);
+  background: var(--surface-elevated);
+  box-shadow: 0 12px 28px rgba(20, 16, 40, 0.16);
+}
+
+.anchor-pop button {
+  display: flex;
+  height: 2.6rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.65rem;
+  border-radius: 0.6rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.anchor-pop button svg {
+  flex: none;
+}
+
+.anchor-pop::before {
+  content: "";
+  position: absolute;
+  width: 0.55rem;
+  height: 0.55rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--stroke);
+  transform: rotate(45deg);
+}
+
+.anchor-pop--below::before {
+  top: -0.32rem;
+  right: 1.05rem;
+  border-bottom: 0;
+  border-right: 0;
+}
+
+.anchor-pop--above::before {
+  bottom: -0.32rem;
+  right: 1.05rem;
+  border-top: 0;
+  border-left: 0;
+}
+
+.anchor-pop--right::before {
+  top: 0.85rem;
+  left: -0.32rem;
+  border-top: 0;
+  border-right: 0;
+}
+
+.anchor-pop--left::before {
+  top: 0.85rem;
+  right: -0.32rem;
+  border-bottom: 0;
+  border-left: 0;
+}
+
+.anchor-pop button:focus-visible,
+.check-dot:focus-visible,
+.check-more:focus-visible,
+.cover-tile:focus-visible,
+.collection-cover:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 2px;
 }
 
 .collection-cover__img {
