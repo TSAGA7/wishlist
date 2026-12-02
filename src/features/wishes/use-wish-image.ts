@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { getPhotoBlob } from "@/database/wishlist-db";
+import { getPhoto } from "@/database/wishlist-db";
+import { cutoutRevision, cutoutView, type CutoutView, subscribeCutoutProgress, subscribeCutoutRevision } from "@/lib/cutout";
 import { isLocalPhotoRef } from "@/services/paths";
 
 export type WishImagePhase = "empty" | "loading" | "ready" | "error";
@@ -11,10 +12,22 @@ const LOAD_TIMEOUT_MS = 12000;
  * Local photos are read back from IndexedDB as Blobs. Remote URLs stay untouched;
  * a retry only adds a cache-busting query to the element, never to stored data.
  */
+export function useCutoutView(src: string | null | undefined): CutoutView {
+  const [view, setView] = useState<CutoutView>(() => cutoutView(src));
+  useEffect(() => {
+    const sync = () => setView(cutoutView(src));
+    sync();
+    return subscribeCutoutProgress(sync);
+  }, [src]);
+  return view;
+}
+
 export function useWishImage(src: string | null | undefined) {
   const [attempt, setAttempt] = useState(0);
+  const [revision, setRevision] = useState(() => cutoutRevision(src));
   const [phase, setPhase] = useState<WishImagePhase>(src?.trim() ? "loading" : "empty");
   const [url, setUrl] = useState<string | null>(null);
+  const [cutout, setCutout] = useState(false);
 
   const retry = useCallback(() => {
     setAttempt((value) => value + 1);
@@ -27,6 +40,13 @@ export function useWishImage(src: string | null | undefined) {
   const onError = useCallback(() => {
     setPhase("error");
   }, []);
+
+  useEffect(() => {
+    if (!isLocalPhotoRef(src)) return;
+    return subscribeCutoutRevision((ref) => {
+      if (ref === src) setRevision(cutoutRevision(src));
+    });
+  }, [src]);
 
   useEffect(() => {
     const value = src?.trim() ?? "";
@@ -45,6 +65,7 @@ export function useWishImage(src: string | null | undefined) {
 
     setPhase("loading");
     setUrl(null);
+    setCutout(false);
 
     const finish = (next: string) => {
       if (!alive) return;
@@ -59,12 +80,15 @@ export function useWishImage(src: string | null | undefined) {
     };
 
     if (isLocalPhotoRef(value)) {
-      void getPhotoBlob(value)
-        .then((blob) => {
+      void getPhoto(value)
+        .then((row) => {
+          const blob = row?.blob;
           if (!(blob instanceof Blob) || blob.size <= 0) {
             fail();
             return;
           }
+          if (!alive) return;
+          setCutout(row?.cutout === true);
           objectUrl = URL.createObjectURL(blob);
           finish(objectUrl);
         })
@@ -80,9 +104,9 @@ export function useWishImage(src: string | null | undefined) {
       window.clearTimeout(timer);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [src, attempt]);
+  }, [src, attempt, revision]);
 
-  return { phase, url, attempt, retry, onLoad, onError };
+  return { phase, url, attempt, cutout, retry, onLoad, onError };
 }
 
 function withReloadToken(value: string, attempt: number): string {

@@ -1,5 +1,6 @@
 import { placeholderFor } from "@/services/paths";
-import { useWishImage } from "@/features/wishes/use-wish-image";
+import { retryCutout } from "@/lib/cutout";
+import { useCutoutView, useWishImage } from "@/features/wishes/use-wish-image";
 import type { WishKind } from "@/types/wishlist";
 
 export function Thumb({
@@ -18,7 +19,9 @@ export function Thumb({
   frame?: "thumb" | "cover";
 }) {
   const image = useWishImage(src);
+  const cutout = useCutoutView(src);
   const placeholder = placeholderFor(kind);
+  const cutoutClass = image.cutout ? "is-cutout" : "";
 
   if (!src || image.phase === "empty") {
     return <img src={placeholder} alt="" className={frame === "cover" ? "photo-stage__img" : className} loading="lazy" decoding="async" />;
@@ -46,7 +49,7 @@ export function Thumb({
         key={image.attempt}
         src={image.url}
         alt=""
-        className={className}
+        className={`${className} ${cutoutClass}`.trim()}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
         onLoad={image.onLoad}
@@ -56,18 +59,51 @@ export function Thumb({
   }
 
   return (
-    <span className="photo-stage">
+    <span className={`photo-stage ${cutoutClass}`.trim()}>
       {image.phase === "loading" ? <span className="photo-spinner" aria-hidden="true" /> : null}
       <img
         key={image.attempt}
         src={image.url}
         alt=""
-        className="photo-stage__img"
+        className={`photo-stage__img ${cutoutClass}`.trim()}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
         onLoad={image.onLoad}
         onError={image.onError}
       />
+      <CutoutStatus src={src} phase={cutout.phase} label={cutout.label} />
+    </span>
+  );
+}
+
+function CutoutStatus({
+  src,
+  phase,
+  label,
+}: {
+  src: string | null;
+  phase: "idle" | "fetch" | "cut" | "failed";
+  label: string | null;
+}) {
+  if (!src || phase === "idle" || !label) return null;
+  if (phase === "failed") {
+    return (
+      <button
+        type="button"
+        className="photo-stage__status"
+        onClick={(event) => {
+          event.stopPropagation();
+          retryCutout(src);
+        }}
+      >
+        {label}. Повторить
+      </button>
+    );
+  }
+  return (
+    <span className="photo-stage__status">
+      <span className="photo-spinner" aria-hidden="true" />
+      {label}
     </span>
   );
 }
