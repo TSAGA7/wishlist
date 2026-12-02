@@ -158,6 +158,7 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
   const [error, setError] = useState<string | null>(null);
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
+  const [cover, setCover] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const lines = useMemo(() => parseChecklistLines(raw), [raw]);
 
@@ -196,14 +197,19 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
       setError("В тексте не осталось пунктов. Можно создать список и добавить их позже.");
       return;
     }
-    const id = await createChecklist(name, raw);
+    const id = await createChecklist(name, raw, cover);
     onCreated(id);
+  }
+
+  function leave() {
+    if (cover?.startsWith("idb:")) void removePhoto(cover);
+    onBack();
   }
 
   return (
     <section>
       <div className="page-head mobile-only">
-        <button type="button" className="icon-btn" aria-label="Назад" onClick={onBack}>
+        <button type="button" className="icon-btn" aria-label="Назад" onClick={leave}>
           <ChevronLeft className="size-5" />
         </button>
         <h1>Новый чек-лист</h1>
@@ -216,6 +222,7 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
           void submit();
         }}
       >
+        <CoverField cover={cover} savedCover={null} onCover={setCover} />
         <label className="block">
           <span className="label">Название</span>
           <input
@@ -539,17 +546,15 @@ function ChecklistDetail({
   );
 }
 
-function ChecklistEditor({
-  list,
-  onClose,
-  onSaved,
+function CoverField({
+  cover,
+  savedCover,
+  onCover,
 }: {
-  list: Checklist;
-  onClose: () => void;
-  onSaved: () => Promise<void>;
+  cover: string | null;
+  savedCover: string | null;
+  onCover: (next: string | null) => void;
 }) {
-  const [title, setTitle] = useState(list.title);
-  const [cover, setCover] = useState<string | null>(list.coverImage ?? null);
   const [menu, setMenu] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [link, setLink] = useState("");
@@ -559,13 +564,8 @@ function ChecklistEditor({
 
   async function replaceCover(next: string | null) {
     const previous = cover;
-    setCover(next);
-    if (previous?.startsWith("idb:") && previous !== list.coverImage && previous !== next) await removePhoto(previous);
-  }
-
-  function close() {
-    if (cover?.startsWith("idb:") && cover !== (list.coverImage ?? null)) void removePhoto(cover);
-    onClose();
+    onCover(next);
+    if (previous?.startsWith("idb:") && previous !== savedCover && previous !== next) await removePhoto(previous);
   }
 
   async function onGallery(file: File | undefined) {
@@ -591,6 +591,105 @@ function ChecklistEditor({
     setLinkOpen(false);
   }
 
+  return (
+    <div className="check-cover-field">
+      <button
+        ref={coverRef}
+        type="button"
+        className="check-cover"
+        aria-label={cover ? "Обложка" : "Добавить обложку"}
+        aria-expanded={menu}
+        onClick={() => setMenu((open) => !open)}
+      >
+        {cover ? <CoverImage src={cover} /> : <ImagePlus className="size-6" />}
+      </button>
+      <AnchoredPopover anchor={coverRef} open={menu} label="Обложка" onClose={() => setMenu(false)}>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setMenu(false);
+            setLinkOpen(false);
+            fileRef.current?.click();
+          }}
+        >
+          <ImagePlus className="size-4" /> {cover ? "Заменить" : "Из галереи"}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setMenu(false);
+            setNote(null);
+            setLinkOpen(true);
+          }}
+        >
+          <Link2 className="size-4" /> По ссылке
+        </button>
+        {cover ? (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false);
+              setLinkOpen(false);
+              void replaceCover(null);
+            }}
+          >
+            <Trash2 className="size-4" /> Удалить
+          </button>
+        ) : null}
+      </AnchoredPopover>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          void onGallery(file);
+        }}
+      />
+      {linkOpen ? (
+        <div className="cover-link">
+          <input
+            className="field"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="https://"
+            value={link}
+            onChange={(event) => setLink(event.target.value)}
+          />
+          <button type="button" className="find-btn" onClick={() => void applyLink()}>
+            Готово
+          </button>
+        </div>
+      ) : null}
+      {note ? <p className="url-error">{note}</p> : null}
+    </div>
+  );
+}
+
+function ChecklistEditor({
+  list,
+  onClose,
+  onSaved,
+}: {
+  list: Checklist;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [title, setTitle] = useState(list.title);
+  const [cover, setCover] = useState<string | null>(list.coverImage ?? null);
+
+  function close() {
+    if (cover?.startsWith("idb:") && cover !== (list.coverImage ?? null)) void removePhoto(cover);
+    onClose();
+  }
+
   return createPortal(
     <div className="sheet-root">
       <button type="button" className="backdrop" aria-label="Закрыть" onClick={close} />
@@ -610,82 +709,7 @@ function ChecklistEditor({
             void updateChecklist(list.id, { title: name, coverImage: cover }).then(onSaved);
           }}
         >
-          <button
-            ref={coverRef}
-            type="button"
-            className="check-cover"
-            aria-label={cover ? "Обложка" : "Добавить обложку"}
-            aria-expanded={menu}
-            onClick={() => setMenu((open) => !open)}
-          >
-            {cover ? <CoverImage src={cover} /> : <ImagePlus className="size-6" />}
-          </button>
-          <AnchoredPopover anchor={coverRef} open={menu} label="Обложка" onClose={() => setMenu(false)}>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenu(false);
-                setLinkOpen(false);
-                fileRef.current?.click();
-              }}
-            >
-              <ImagePlus className="size-4" /> {cover ? "Заменить" : "Из галереи"}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenu(false);
-                setNote(null);
-                setLinkOpen(true);
-              }}
-            >
-              <Link2 className="size-4" /> По ссылке
-            </button>
-            {cover ? (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(false);
-                  setLinkOpen(false);
-                  void replaceCover(null);
-                }}
-              >
-                <Trash2 className="size-4" /> Удалить
-              </button>
-            ) : null}
-          </AnchoredPopover>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              void onGallery(file);
-            }}
-          />
-          {linkOpen ? (
-            <div className="cover-link">
-              <input
-                className="field"
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="https://"
-                value={link}
-                onChange={(event) => setLink(event.target.value)}
-              />
-              <button type="button" className="find-btn" onClick={() => void applyLink()}>
-                Готово
-              </button>
-            </div>
-          ) : null}
-          {note ? <p className="url-error">{note}</p> : null}
+          <CoverField cover={cover} savedCover={list.coverImage ?? null} onCover={setCover} />
           <label className="block">
             <span className="label">Название</span>
             <input className="field" required maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} />

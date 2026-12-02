@@ -349,7 +349,7 @@ export async function countChecklists(): Promise<number> {
   return database().checklists.count();
 }
 
-export async function createChecklist(title: string, rawItems: string): Promise<string> {
+export async function createChecklist(title: string, rawItems: string, coverImage: string | null = null): Promise<string> {
   const store = database();
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -359,7 +359,7 @@ export async function createChecklist(title: string, rawItems: string): Promise<
     await store.checklists.add({
       id,
       title: title.trim().slice(0, 80),
-      coverImage: null,
+      coverImage,
       order,
       createdAt: now,
       updatedAt: now,
