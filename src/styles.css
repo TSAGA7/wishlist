@@ -398,9 +398,19 @@ html.light .pill[aria-selected="true"] {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  width: 100%;
   padding: 0.7rem;
   border-radius: 1.35rem;
   text-align: left;
+}
+
+.cards > li {
+  width: 100%;
+}
+
+.icon-btn.is-on {
+  color: #6d4dff;
+  background: rgba(109, 77, 255, 0.14);
 }
 
 .wish.lifted {
@@ -589,6 +599,26 @@ html.light .dock button[aria-current="page"] {
   text-align: center;
   font-size: 1.15rem;
   font-weight: 650;
+}
+
+.check-detail-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+}
+
+.check-detail-head h1 {
+  position: absolute;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 10rem);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.check-detail-tools {
+  display: flex;
+  justify-self: end;
 }
 
 .check-create-head {

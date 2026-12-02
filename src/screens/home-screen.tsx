@@ -1,10 +1,13 @@
-import { useMemo, useRef, useState } from "react";
-import { Bell, Bookmark, CheckSquare, Plus, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Bell, Bookmark, CheckSquare, ListChecks, Menu, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { toast } from "sonner";
 import { useDismissable } from "@/hooks/use-dismissable";
-import { WishReorder } from "@/features/wishes/wish-card";
+import { CoverImage } from "@/components/cover-image";
+import { WishCard } from "@/features/wishes/wish-card";
+import { loadChecklists, saveChecklistHomeOrders } from "@/database/wishlist-db";
 import { filterMatchesKind } from "@/lib/kinds";
 import { formatMoney, type Currency } from "@/lib/money";
-import type { HomeFilter, Wish } from "@/types/wishlist";
+import type { Checklist, ChecklistItem, HomeFilter, Wish } from "@/types/wishlist";
 
 export function HomeScreen({
   name,
@@ -21,6 +24,7 @@ export function HomeScreen({
   onArchive,
   onDelete,
   onReorder,
+  onOpenChecklist,
   onRename,
   onAdd,
   onSelectMode,
@@ -44,7 +48,8 @@ export function HomeScreen({
   onComplete: (wish: Wish) => void;
   onArchive: (wish: Wish) => void;
   onDelete: (wish: Wish) => void;
-  onReorder: (ids: string[]) => void;
+  onReorder: (pairs: { id: string; order: number }[]) => void;
+  onOpenChecklist: (id: string) => void;
   onRename: (name: string) => void;
   onAdd: () => void;
   onSelectMode: (value: boolean) => void;
@@ -56,9 +61,21 @@ export function HomeScreen({
   onBulkDelete: () => void;
 }) {
   const [bell, setBell] = useState(false);
+  const [sortMode, setSortMode] = useState(false);
+  const [lists, setLists] = useState<Checklist[]>([]);
+  const [listItems, setListItems] = useState<ChecklistItem[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(name);
+  useEffect(() => {
+    void loadChecklists()
+      .then((data) => {
+        setLists(data.lists);
+        setListItems(data.items);
+      })
+      .catch(() => undefined);
+  }, []);
+
   const bellTrigger = useRef<HTMLButtonElement>(null);
   const bellRef = useDismissable(bell, () => setBell(false), bellTrigger);
   const needle = query.trim().toLowerCase();
@@ -121,9 +138,27 @@ export function HomeScreen({
             </div>
             <button
               type="button"
+              className={`icon-btn ${sortMode ? "is-on" : ""}`}
+              aria-label="Настройка"
+              aria-pressed={sortMode}
+              onClick={() => {
+                if (!sortMode) {
+                  onFilter("all");
+                  onQuery("");
+                }
+                setSortMode((on) => !on);
+              }}
+            >
+              <SlidersHorizontal className="size-5" />
+            </button>
+            <button
+              type="button"
               className="icon-btn"
               aria-label="Множественный выбор"
-              onClick={() => onSelectMode(true)}
+              onClick={() => {
+                setSortMode(false);
+                onSelectMode(true);
+              }}
             >
               <CheckSquare className="size-5" />
             </button>
@@ -230,29 +265,34 @@ export function HomeScreen({
         </label>
       ) : null}
 
-      {homeItems.length === 0 ? (
-        <div className="empty-card glass">
-          <span className="orb">
-            <Bookmark className="size-6" />
-          </span>
-          <strong>{needle ? "Ничего не нашли" : "Пока пусто"}</strong>
-          <p>{needle ? "Попробуйте другое слово" : "Добавьте покупку, поездку или место — и начните копить."}</p>
-        </div>
-      ) : (
-        <WishReorder
-          items={homeItems}
-          dragEnabled={!needle && !selectMode}
-          selectMode={selectMode}
-          selectedIds={selectedIds}
-          onOpen={onOpen}
-          onEdit={onEdit}
-          onComplete={onComplete}
-          onArchive={onArchive}
-          onDelete={onDelete}
-          onToggleSelect={onToggleSelect}
-          onReorder={onReorder}
-        />
-      )}
+      <HomeBoard
+        wishes={sortMode ? active : homeItems}
+        lists={filter === "all" || sortMode ? lists : []}
+        listItems={listItems}
+        query={sortMode ? "" : needle}
+        sortMode={sortMode}
+        selectMode={selectMode}
+        selectedIds={selectedIds}
+        onOpen={onOpen}
+        onEdit={onEdit}
+        onComplete={onComplete}
+        onArchive={onArchive}
+        onDelete={onDelete}
+        onToggleSelect={onToggleSelect}
+        onOpenChecklist={onOpenChecklist}
+        onReorder={(rows) => {
+          const wishPairs = rows.flatMap((row, index) => (row.kind === "wish" ? [{ id: row.wish.id, order: index }] : []));
+          const listPairs = rows.flatMap((row, index) => (row.kind === "list" ? [{ id: row.list.id, homeOrder: index }] : []));
+          onReorder(wishPairs);
+          setLists((current) =>
+            current.map((list) => {
+              const found = listPairs.find((pair) => pair.id === list.id);
+              return found ? { ...list, homeOrder: found.homeOrder } : list;
+            }),
+          );
+          void saveChecklistHomeOrders(listPairs).catch(() => toast.error("Порядок не сохранился"));
+        }}
+      />
 
       {selectMode ? (
         <div className="bulk-bar glass">
@@ -289,6 +329,188 @@ function sumByCurrency(items: Wish[]) {
     }))
     .filter((group) => group.count > 0)
     .sort((a, b) => b.count - a.count);
+}
+
+type HomeRow =
+  | { kind: "wish"; id: string; order: number; wish: Wish }
+  | { kind: "list"; id: string; order: number; list: Checklist; done: number; total: number };
+
+function HomeBoard({
+  wishes,
+  lists,
+  listItems,
+  query,
+  sortMode,
+  selectMode,
+  selectedIds,
+  onOpen,
+  onEdit,
+  onComplete,
+  onArchive,
+  onDelete,
+  onToggleSelect,
+  onOpenChecklist,
+  onReorder,
+}: {
+  wishes: Wish[];
+  lists: Checklist[];
+  listItems: ChecklistItem[];
+  query: string;
+  sortMode: boolean;
+  selectMode: boolean;
+  selectedIds: Set<string>;
+  onOpen: (wish: Wish) => void;
+  onEdit: (wish: Wish) => void;
+  onComplete: (wish: Wish) => void;
+  onArchive: (wish: Wish) => void;
+  onDelete: (wish: Wish) => void;
+  onToggleSelect: (wish: Wish) => void;
+  onOpenChecklist: (id: string) => void;
+  onReorder: (rows: HomeRow[]) => void;
+}) {
+  const rows = useMemo(() => {
+    const wishRows: HomeRow[] = wishes.map((wish) => ({ kind: "wish", id: wish.id, order: wish.order, wish }));
+    const listRows: HomeRow[] = lists
+      .filter((list) => list.onHome)
+      .filter((list) => !query || list.title.toLowerCase().includes(query))
+      .map((list) => {
+        const own = listItems.filter((item) => item.checklistId === list.id);
+        return {
+          kind: "list" as const,
+          id: list.id,
+          order: list.homeOrder ?? list.order,
+          list,
+          done: own.filter((item) => item.done).length,
+          total: own.length,
+        };
+      });
+    return [...wishRows, ...listRows].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  }, [wishes, lists, listItems, query]);
+
+  const [view, setView] = useState(rows);
+  const listRef = useRef<HTMLUListElement>(null);
+  const viewRef = useRef(view);
+  const dragging = useRef<string | null>(null);
+  const [lifted, setLifted] = useState<string | null>(null);
+  viewRef.current = view;
+
+  useEffect(() => {
+    if (!dragging.current) setView(rows);
+  }, [rows]);
+
+  function onGripDown(event: ReactPointerEvent<HTMLButtonElement>, id: string) {
+    if (!sortMode || selectMode) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    dragging.current = id;
+    setLifted(id);
+    const move = (ev: PointerEvent) => {
+      const container = listRef.current;
+      if (!container) return;
+      const next = moveRow(viewRef.current, id, ev.clientY, container);
+      if (next === viewRef.current) return;
+      viewRef.current = next;
+      setView(next);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      dragging.current = null;
+      setLifted(null);
+      onReorder(viewRef.current);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
+  if (!view.length) {
+    return (
+      <div className="empty-card glass">
+        <span className="orb">
+          <Bookmark className="size-6" />
+        </span>
+        <strong>{query ? "Ничего не нашли" : "Пока пусто"}</strong>
+        <p>{query ? "Попробуйте другое слово" : "Добавьте покупку, поездку или место — и начните копить."}</p>
+      </div>
+    );
+  }
+
+  return (
+    <ul ref={listRef} className="cards poster">
+      {view.map((row) =>
+        row.kind === "wish" ? (
+          <li key={row.id} data-home-id={row.id}>
+            <WishCard
+              wish={row.wish}
+              lifted={lifted === row.id}
+              selectMode={selectMode}
+              selected={selectedIds.has(row.id)}
+              sortMode={sortMode}
+              onOpen={() => onOpen(row.wish)}
+              onEdit={() => onEdit(row.wish)}
+              onComplete={() => onComplete(row.wish)}
+              onArchive={() => onArchive(row.wish)}
+              onDelete={() => onDelete(row.wish)}
+              onToggleSelect={() => onToggleSelect(row.wish)}
+              onGripDown={(event) => onGripDown(event, row.id)}
+            />
+          </li>
+        ) : (
+          <li key={row.id} data-home-id={row.id}>
+            <article className={`wish glass ${lifted === row.id ? "lifted" : ""}`} onClick={() => onOpenChecklist(row.list.id)}>
+              <span className="thumb thumb-fallback checklist-mark">
+                {row.list.coverImage ? <CoverImage src={row.list.coverImage} /> : <ListChecks className="size-5" />}
+              </span>
+              <span className="wish-copy">
+                <strong>{row.list.title}</strong>
+                <span className="wish-price">
+                  {row.done} из {row.total}
+                  <span className="badge">Чек-лист</span>
+                </span>
+              </span>
+              {sortMode ? (
+                <button
+                  type="button"
+                  className="icon-btn touch-none"
+                  aria-label="Переместить"
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    onGripDown(event, row.id);
+                  }}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Menu className="size-5" />
+                </button>
+              ) : null}
+            </article>
+          </li>
+        ),
+      )}
+    </ul>
+  );
+}
+
+function moveRow(list: HomeRow[], id: string, clientY: number, container: HTMLElement): HomeRow[] {
+  const from = list.findIndex((row) => row.id === id);
+  if (from < 0) return list;
+  const cards = [...container.querySelectorAll<HTMLElement>("[data-home-id]")];
+  let to = list.length - 1;
+  for (let index = 0; index < cards.length; index += 1) {
+    const box = cards[index]!.getBoundingClientRect();
+    if (clientY < box.top + box.height / 2) {
+      to = index;
+      break;
+    }
+  }
+  if (to === from) return list;
+  const next = list.slice();
+  const [item] = next.splice(from, 1);
+  if (!item) return list;
+  next.splice(to, 0, item);
+  return next;
 }
 
 function spark(wishes: Wish[]): number[] {

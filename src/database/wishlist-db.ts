@@ -276,6 +276,32 @@ export async function markMapSpace(): Promise<void> {
   await database().meta.put({ key: "map-space", name: "percent-v1" });
 }
 
+export async function saveWishOrders(pairs: { id: string; order: number }[]): Promise<void> {
+  const store = database();
+  await store.transaction("rw", store.wishes, async () => {
+    await Promise.all(pairs.map((pair) => store.wishes.update(pair.id, { order: pair.order })));
+  });
+}
+
+export async function saveChecklistHomeOrders(pairs: { id: string; homeOrder: number }[]): Promise<void> {
+  const store = database();
+  await store.transaction("rw", store.checklists, async () => {
+    await Promise.all(pairs.map((pair) => store.checklists.update(pair.id, { homeOrder: pair.homeOrder })));
+  });
+}
+
+export async function setChecklistOnHome(id: string, onHome: boolean): Promise<void> {
+  const store = database();
+  let homeOrder = 0;
+  if (onHome) {
+    const [wishes, lists] = await Promise.all([store.wishes.toArray(), store.checklists.toArray()]);
+    const maxWish = wishes.reduce((max, wish) => Math.max(max, wish.order), -1);
+    const maxList = lists.reduce((max, list) => Math.max(max, list.homeOrder ?? -1), -1);
+    homeOrder = Math.max(maxWish, maxList) + 1;
+  }
+  await store.checklists.update(id, { onHome, homeOrder, updatedAt: Date.now() });
+}
+
 export async function saveOrder(ids: string[]): Promise<void> {
   const store = database();
   await store.transaction("rw", store.wishes, async () => {

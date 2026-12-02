@@ -15,6 +15,7 @@ import {
   replaceWishlist,
   saveMapPositions,
   saveOrder,
+  saveWishOrders,
   saveProfile,
   saveSettings,
 } from "@/database/wishlist-db";
@@ -313,6 +314,22 @@ export function useWishlist() {
     [],
   );
 
+  const applyWishOrders = useCallback(
+    async (pairs: { id: string; order: number }[]) => {
+      if (!pairs.length) return;
+      const orderOf = new Map(pairs.map((pair) => [pair.id, pair.order]));
+      const previous = wishes;
+      setWishes((current) => current.map((wish) => (orderOf.has(wish.id) ? { ...wish, order: orderOf.get(wish.id)! } : wish)));
+      try {
+        await saveWishOrders(pairs);
+      } catch {
+        setWishes(previous);
+        toast.error("Порядок не сохранился");
+      }
+    },
+    [wishes],
+  );
+
   const reorder = useCallback(
     async (ids: string[]) => {
       const orderOf = new Map(ids.map((id, index) => [id, index]));
@@ -456,6 +473,7 @@ export function useWishlist() {
     deleteMany,
     archiveMany,
     reorder,
+    applyWishOrders,
     saveCollection,
     deleteCollection,
     exportJson,

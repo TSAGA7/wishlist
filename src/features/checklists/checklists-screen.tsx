@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronLeft, ClipboardPaste, ImagePlus, Link2, ListChecks, MoreHorizontal, Pencil, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ClipboardPaste, Home, ImagePlus, Link2, ListChecks, MoreHorizontal, Pencil, Plus, Search, Share, StickyNote, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
 import { AnchoredPopover } from "@/components/anchored-popover";
 import { CoverImage } from "@/components/cover-image";
 import {
@@ -10,6 +11,7 @@ import {
   putPhoto,
   removeChecklist,
   removeChecklistItem,
+  setChecklistOnHome,
   removePhoto,
   renameChecklistItem,
   saveChecklistItemNote,
@@ -17,15 +19,20 @@ import {
   updateChecklist,
 } from "@/database/wishlist-db";
 import { insertClipboardText, parseChecklistLines } from "@/lib/checklist-import";
+import { shareChecklistPdf } from "@/lib/checklist-pdf";
 import { canonicalUrl } from "@/lib/draft";
 import type { Checklist, ChecklistItem } from "@/types/wishlist";
 
-export function ChecklistsScreen({ onBack }: { onBack: () => void }) {
+export function ChecklistsScreen({ onBack, initialId = null }: { onBack: () => void; initialId?: string | null }) {
   const [lists, setLists] = useState<Checklist[]>([]);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialId);
+
+  useEffect(() => {
+    setOpenId(initialId);
+  }, [initialId]);
 
   async function reload() {
     const data = await loadChecklists();
@@ -54,12 +61,15 @@ export function ChecklistsScreen({ onBack }: { onBack: () => void }) {
 
   if (open) {
     return (
-      <ChecklistDetail
-        list={open}
-        items={items.filter((item) => item.checklistId === open.id).sort((a, b) => a.order - b.order)}
-        onBack={() => setOpenId(null)}
-        onChange={reload}
-      />
+        <ChecklistDetail
+          list={open}
+          items={items.filter((item) => item.checklistId === open.id).sort((a, b) => a.order - b.order)}
+          onBack={() => {
+            if (initialId && open.id === initialId) onBack();
+            else setOpenId(null);
+          }}
+          onChange={reload}
+        />
     );
   }
 
@@ -311,8 +321,21 @@ function ChecklistDetail({
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [listMenu, setListMenu] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement | null>(null);
   const listMenuAnchor = useRef<HTMLButtonElement>(null);
+
+  async function share() {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      await shareChecklistPdf(list, items);
+    } catch {
+      toast.error("Не удалось подготовить PDF");
+    } finally {
+      setSharing(false);
+    }
+  }
 
   async function saveNote() {
     if (!noteId) return;
@@ -323,24 +346,29 @@ function ChecklistDetail({
 
   return (
     <section className="check-detail">
-      <div className="page-head mobile-only">
+      <div className="page-head check-detail-head mobile-only">
         <button type="button" className="icon-btn" aria-label="Назад" onClick={onBack}>
           <ChevronLeft className="size-5" />
         </button>
         <h1>{list.title}</h1>
-        <button
-          ref={listMenuAnchor}
-          type="button"
-          className="icon-btn"
-          aria-label="Действия списка"
-          aria-expanded={listMenu}
-          onClick={() => {
-            setMenuId(null);
-            setListMenu((open) => !open);
-          }}
-        >
-          <MoreHorizontal className="size-5" />
-        </button>
+        <span className="check-detail-tools">
+          <button type="button" className="icon-btn" aria-label="Поделиться" disabled={sharing} onClick={() => void share()}>
+            <Share className="size-5" />
+          </button>
+          <button
+            ref={listMenuAnchor}
+            type="button"
+            className="icon-btn"
+            aria-label="Действия списка"
+            aria-expanded={listMenu}
+            onClick={() => {
+              setMenuId(null);
+              setListMenu((open) => !open);
+            }}
+          >
+            <MoreHorizontal className="size-5" />
+          </button>
+        </span>
       </div>
       <AnchoredPopover anchor={listMenuAnchor} open={listMenu} label="Действия списка" onClose={() => setListMenu(false)}>
         <button
@@ -352,6 +380,18 @@ function ChecklistDetail({
           }}
         >
           <Pencil className="size-4" /> Редактировать
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setListMenu(false);
+            const next = !list.onHome;
+            void setChecklistOnHome(list.id, next).then(onChange);
+            toast.success(next ? "Список на главной" : "Список убран с главной");
+          }}
+        >
+          <Home className="size-4" /> {list.onHome ? "Убрать с главной" : "Добавить на главную"}
         </button>
         <button
           type="button"

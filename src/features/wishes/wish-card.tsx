@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Check, CheckCircle2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Archive, Check, CheckCircle2, Menu, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useDismissable } from "@/hooks/use-dismissable";
 import { formatMoney } from "@/lib/money";
 import { kindLabel } from "@/lib/kinds";
@@ -19,6 +19,7 @@ export function WishCard({
   onDelete,
   onToggleSelect,
   onGripDown,
+  sortMode = false,
   priority = false,
 }: {
   wish: Wish;
@@ -32,6 +33,7 @@ export function WishCard({
   onDelete: () => void;
   onToggleSelect?: () => void;
   onGripDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  sortMode?: boolean;
   priority?: boolean;
 }) {
   const [menu, setMenu] = useState(false);
@@ -101,18 +103,9 @@ export function WishCard({
           {selected ? <Check className="size-4" /> : null}
         </button>
       ) : null}
-      <button
-        type="button"
-        className="thumb-fallback thumb touch-none"
-        aria-label="Перетащить"
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          onGripDown?.(event);
-        }}
-        onClick={(event) => event.stopPropagation()}
-      >
+      <span className="thumb-fallback thumb">
         <Thumb src={wish.image} kind={wish.kind} priority={priority} />
-      </button>
+      </span>
       <div className="wish-copy">
         <strong>{wish.title}</strong>
         <span className="wish-price">
@@ -125,7 +118,21 @@ export function WishCard({
           </span>
         ) : null}
       </div>
-      {!selectMode ? (
+      {!selectMode && sortMode ? (
+        <button
+          type="button"
+          className="icon-btn touch-none"
+          aria-label="Переместить"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            onGripDown?.(event);
+          }}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Menu className="size-5" />
+        </button>
+      ) : null}
+      {!selectMode && !sortMode ? (
         <div className="relative" onClick={(event) => event.stopPropagation()}>
           <button
             ref={triggerRef}
@@ -285,6 +292,7 @@ export function WishReorder({
             onArchive={() => onArchive(wish)}
             onDelete={() => onDelete(wish)}
             onToggleSelect={() => onToggleSelect?.(wish)}
+            sortMode={dragEnabled}
             onGripDown={(event) => onGripDown(event, wish.id)}
           />
         </li>

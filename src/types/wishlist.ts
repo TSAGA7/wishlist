@@ -60,6 +60,10 @@ export interface Checklist {
   title: string;
   /** Wide banner. Absent on lists created before covers existed. */
   coverImage?: string | null;
+  /** Shown on the home screen among wishes. */
+  onHome?: boolean;
+  /** Shared home order with wishes. */
+  homeOrder?: number;
   order: number;
   createdAt: number;
   updatedAt: number;

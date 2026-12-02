@@ -34,6 +34,7 @@ type Overlay =
 export function WishlistApp() {
   const store = useWishlist();
   const [screen, setScreen] = useState<Screen>("home");
+  const [checklistFocus, setChecklistFocus] = useState<string | null>(null);
   const bootedScreen = useRef(false);
   const [filter, setFilter] = useState<HomeFilter>("all");
   const [query, setQuery] = useState("");
@@ -93,6 +94,7 @@ export function WishlistApp() {
   function navigate(next: Screen) {
     setSelectMode(false);
     setSelectedIds(new Set());
+    if (next !== "checklists") setChecklistFocus(null);
     setScreen(next);
   }
 
@@ -167,7 +169,12 @@ export function WishlistApp() {
               onComplete={(wish) => requestComplete([wish])}
               onArchive={(wish) => void store.setArchived(wish, true, false)}
               onDelete={(wish) => requestDelete([wish])}
-              onReorder={(ids) => void store.reorder(ids)}
+              onReorder={(pairs) => void store.applyWishOrders(pairs)}
+              onOpenChecklist={(id) => {
+                setSelectMode(false);
+                setChecklistFocus(id);
+                setScreen("checklists");
+              }}
               onRename={(next) => void store.commitName(next)}
               onAdd={() => openCreate()}
               onSelectMode={(value) => {
@@ -241,7 +248,12 @@ export function WishlistApp() {
             />
           ) : null}
 
-          {screen === "checklists" ? <ChecklistsScreen onBack={() => navigate("collections")} /> : null}
+          {screen === "checklists" ? (
+            <ChecklistsScreen
+              initialId={checklistFocus}
+              onBack={() => navigate(checklistFocus ? "home" : "collections")}
+            />
+          ) : null}
 
         </div>
       )}
