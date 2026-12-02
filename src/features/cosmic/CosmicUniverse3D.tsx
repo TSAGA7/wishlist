@@ -262,6 +262,7 @@ export default function CosmicUniverse3D({
   const [textureUrls, setTextureUrls] = useState<TextureMap>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [sceneEpoch, setSceneEpoch] = useState(0);
 
   const resolveTexture = useCallback((id: string, url: string | null) => {
     setTextureUrls((current) => (current[id] === url ? current : { ...current, [id]: url }));
@@ -283,7 +284,13 @@ export default function CosmicUniverse3D({
     return ranked.filter((wish) => wish.image).slice(0, maxTextures);
   }, [visible, maxTextures]);
 
-  const selected = wishes.find((wish) => wish.id === selectedId) ?? null;
+  const selected = visible.find((wish) => wish.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (selectedId && !visible.some((wish) => wish.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [selectedId, visible]);
 
   useEffect(() => {
     if (!webglFailed) return;
@@ -555,6 +562,7 @@ export default function CosmicUniverse3D({
     };
 
     sceneApi.current = api;
+    setSceneEpoch((value) => value + 1);
     if (!document.hidden) startLoop();
 
     return () => {
@@ -566,7 +574,7 @@ export default function CosmicUniverse3D({
   // Rebuild only the wish meshes when filters or local/remote image URLs change.
   useEffect(() => {
     const api = sceneApi.current;
-    if (!api) return;
+    if (!api || !sceneEpoch) return;
 
     const generation = ++meshGeneration.current;
     const texturedIds = new Set(texturedWishes.map((wish) => wish.id));
@@ -650,6 +658,7 @@ export default function CosmicUniverse3D({
       api.meshes.set(wish.id, mesh);
     });
   }, [
+    sceneEpoch,
     visible,
     textureUrls,
     texturedWishes,
