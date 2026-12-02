@@ -1,6 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, Folder, ListChecks, Plus, Trash2, X } from "lucide-react";
-import { countChecklists } from "@/database/wishlist-db";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  Dumbbell,
+  Folder,
+  Gift,
+  Heart,
+  Home,
+  ImagePlus,
+  Layers,
+  Link2,
+  ListChecks,
+  Plane,
+  Plus,
+  Shirt,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
+import { countChecklists, getPhotoBlob, putPhoto, removePhoto } from "@/database/wishlist-db";
+import { canonicalUrl, emptyCollectionDraft } from "@/lib/draft";
 import { formatMoney } from "@/lib/money";
 
 function listsWord(count: number): string {
@@ -20,9 +38,7 @@ function objectsLabel(count: number): string {
   if (last >= 2 && last <= 4) return "объекта";
   return "объектов";
 }
-import { emptyCollectionDraft } from "@/lib/draft";
 import {
-  COLLECTION_COLORS,
   COLLECTION_ICONS,
   type Collection,
   type CollectionDraft,
@@ -138,7 +154,7 @@ export function CollectionsScreen({
               : `linear-gradient(135deg, ${selected.color}88, rgba(20,24,36,0.7))`,
           }}
         >
-          {selected.coverImage ? <img src={selected.coverImage} alt="" /> : null}
+          {selected.coverImage ? <CoverImage src={selected.coverImage} /> : null}
           <div className="collection-hero-copy">
             <h2>{selected.title}</h2>
             <p>
@@ -265,7 +281,7 @@ export function CollectionsScreen({
                   style={{ background: `${collection.color}33`, color: collection.color }}
                 >
                   {collection.coverImage ? (
-                    <img src={collection.coverImage} alt="" className="thumb" />
+                    <CoverImage src={collection.coverImage} className="thumb" />
                   ) : (
                     <Folder className="size-5" />
                   )}
@@ -285,6 +301,28 @@ export function CollectionsScreen({
   );
 }
 
+const COVER_COLORS: { value: string; label: string }[] = [
+  { value: "#7c6af7", label: "Фиолетовый" },
+  { value: "#f0b09a", label: "Персиковый" },
+  { value: "#6d82b4", label: "Синий" },
+  { value: "#5ecf9a", label: "Зелёный" },
+  { value: "#f5c542", label: "Жёлтый" },
+  { value: "#ff7a9a", label: "Розовый" },
+  { value: "#4ecdc4", label: "Бирюзовый" },
+  { value: "#c9a0b4", label: "Пыльный" },
+];
+
+const COVER_ICONS: { id: (typeof COLLECTION_ICONS)[number]; label: string; icon: typeof Layers }[] = [
+  { id: "folder", label: "Подборка", icon: Layers },
+  { id: "sparkles", label: "Вдохновение", icon: Sparkles },
+  { id: "plane", label: "Поездка", icon: Plane },
+  { id: "shirt", label: "Одежда", icon: Shirt },
+  { id: "home", label: "Дом", icon: Home },
+  { id: "dumbbell", label: "Спорт", icon: Dumbbell },
+  { id: "gift", label: "Подарки", icon: Gift },
+  { id: "heart", label: "Избранное", icon: Heart },
+];
+
 function CollectionEditor({
   draft,
   onClose,
@@ -295,86 +333,222 @@ function CollectionEditor({
   onSave: (draft: CollectionDraft) => void;
 }) {
   const [form, setForm] = useState(draft);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState("");
+  const [coverNote, setCoverNote] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const creating = !form.id;
+
+  async function replaceCover(next: string | null) {
+    const previous = form.coverImage;
+    setForm((current) => ({ ...current, coverImage: next }));
+    if (previous?.startsWith("idb:") && previous !== next) await removePhoto(previous);
+  }
+
+  async function onGallery(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setCoverNote("Нужна фотография");
+      return;
+    }
+    setCoverNote(null);
+    const ref = await putPhoto(file);
+    await replaceCover(ref);
+    setLinkOpen(false);
+  }
+
+  async function applyLink() {
+    const url = canonicalUrl(link);
+    if (!url) {
+      setCoverNote("Некорректная ссылка");
+      return;
+    }
+    setCoverNote(null);
+    await replaceCover(url);
+    setLinkOpen(false);
+  }
+
   return (
     <div className="sheet-root">
       <button type="button" className="backdrop" aria-label="Закрыть" onClick={onClose} />
-      <div className="sheet rise" role="dialog" aria-modal="true">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">{form.id ? "Редактировать подборку" : "Новая подборка"}</h2>
+      <div className="sheet rise collection-sheet" role="dialog" aria-modal="true" aria-labelledby="collection-editor-title">
+        <div className="collection-sheet__head">
+          <h2 id="collection-editor-title">{creating ? "Создать подборку" : "Редактировать подборку"}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Закрыть">
             <X className="size-5" />
           </button>
         </div>
         <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
+          className="collection-form"
+          onSubmit={(event) => {
+            event.preventDefault();
             onSave(form);
           }}
         >
-          <label className="block">
-            <span className="label">Название</span>
-            <input
-              required
-              className="field"
-              maxLength={80}
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-            />
-          </label>
-          <label className="block">
-            <span className="label">Описание</span>
-            <textarea
-              className="field"
-              rows={3}
-              maxLength={300}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-            />
-          </label>
-          <label className="block">
-            <span className="label">Обложка (URL)</span>
-            <input
-              className="field"
-              value={form.coverImage ?? ""}
-              onChange={(e) => setForm({ ...form, coverImage: e.target.value.trim() || null })}
-            />
-          </label>
+          <div className="collection-head">
+            <span className="collection-cover" style={{ background: `${form.color}55` }}>
+              {form.coverImage ? (
+                <CoverImage src={form.coverImage} className="collection-cover__img" />
+              ) : (
+                <ImagePlus className="size-5" />
+              )}
+            </span>
+            <div className="collection-head__fields">
+              <label className="block">
+                <span className="label">Название</span>
+                <input
+                  required
+                  className="field"
+                  maxLength={80}
+                  placeholder="Например, Путешествия"
+                  value={form.title}
+                  onChange={(event) => setForm({ ...form, title: event.target.value })}
+                />
+              </label>
+              <label className="block">
+                <span className="label">Описание</span>
+                <textarea
+                  className="field"
+                  rows={2}
+                  maxLength={300}
+                  placeholder="Короткое описание (необязательно)"
+                  value={form.description}
+                  onChange={(event) => setForm({ ...form, description: event.target.value })}
+                />
+              </label>
+            </div>
+          </div>
+
           <div>
-            <span className="label">Цвет</span>
-            <div className="color-row">
-              {COLLECTION_COLORS.map((color) => (
+            <span className="label">Обложка</span>
+            <div className="cover-actions">
+              <button type="button" className="cover-action" onClick={() => fileRef.current?.click()}>
+                <ImagePlus className="size-4" /> Из галереи
+              </button>
+              <button
+                type="button"
+                className="cover-action"
+                aria-expanded={linkOpen}
+                onClick={() => {
+                  setCoverNote(null);
+                  setLinkOpen((open) => !open);
+                }}
+              >
+                <Link2 className="size-4" /> По ссылке
+              </button>
+              <button
+                type="button"
+                className="cover-action"
+                disabled={!form.coverImage}
+                onClick={() => {
+                  setCoverNote(null);
+                  void replaceCover(null);
+                }}
+              >
+                <Trash2 className="size-4" /> Удалить
+              </button>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void onGallery(file);
+              }}
+            />
+            {linkOpen ? (
+              <div className="cover-link">
+                <input
+                  className="field"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="https://"
+                  value={link}
+                  onChange={(event) => setLink(event.target.value)}
+                />
+                <button type="button" className="find-btn" onClick={() => void applyLink()}>
+                  Готово
+                </button>
+              </div>
+            ) : null}
+            {coverNote ? <p className="url-error">{coverNote}</p> : null}
+          </div>
+
+          <div>
+            <span className="label">Цвет подборки</span>
+            <div className="color-row" role="radiogroup" aria-label="Цвет подборки">
+              {COVER_COLORS.map((color) => (
                 <button
-                  key={color}
+                  key={color.value}
                   type="button"
-                  className={`color-dot ${form.color === color ? "active" : ""}`}
-                  style={{ background: color }}
-                  aria-label={color}
-                  onClick={() => setForm({ ...form, color })}
+                  role="radio"
+                  aria-checked={form.color === color.value}
+                  className={`color-dot ${form.color === color.value ? "active" : ""}`}
+                  style={{ background: color.value }}
+                  aria-label={color.label}
+                  onClick={() => setForm({ ...form, color: color.value })}
                 />
               ))}
             </div>
           </div>
+
           <div>
             <span className="label">Иконка</span>
-            <div className="segment wide" style={{ flexWrap: "wrap" }}>
-              {COLLECTION_ICONS.map((icon) => (
-                <button
-                  key={icon}
-                  type="button"
-                  aria-pressed={form.icon === icon}
-                  onClick={() => setForm({ ...form, icon })}
-                >
-                  {icon}
-                </button>
-              ))}
+            <div className="icon-pick" role="radiogroup" aria-label="Иконка подборки">
+              {COVER_ICONS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.icon === item.id}
+                    aria-pressed={form.icon === item.id}
+                    onClick={() => setForm({ ...form, icon: item.id })}
+                  >
+                    <Icon className="size-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
           <button type="submit" className="save">
-            Сохранить
+            {creating ? "Создать подборку" : "Сохранить"}
           </button>
         </form>
       </div>
     </div>
   );
+}
+
+function CoverImage({ src, className }: { src: string; className?: string }) {
+  const [url, setUrl] = useState<string | null>(src.startsWith("idb:") ? null : src);
+
+  useEffect(() => {
+    if (!src.startsWith("idb:")) {
+      setUrl(src);
+      return;
+    }
+    let alive = true;
+    let objectUrl = "";
+    void getPhotoBlob(src).then((blob) => {
+      if (!alive || !blob) return;
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+    });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [src]);
+
+  if (!url) return null;
+  return <img src={url} alt="" className={className} />;
 }

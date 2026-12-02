@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, ListChecks, MoreHorizontal, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronLeft, ClipboardPaste, ListChecks, MoreHorizontal, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
 import {
   addChecklistItem,
   createChecklist,
@@ -9,7 +9,7 @@ import {
   saveChecklistItemNote,
   toggleChecklistItem,
 } from "@/database/wishlist-db";
-import { parseChecklistLines } from "@/lib/checklist-import";
+import { insertClipboardText, parseChecklistLines } from "@/lib/checklist-import";
 import type { Checklist, ChecklistItem } from "@/types/wishlist";
 
 function listsWord(count: number): string {
@@ -149,11 +149,48 @@ export function ChecklistsScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
+function itemsWord(count: number): string {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs > 10 && abs < 20) return "пунктов";
+  if (last === 1) return "пункт";
+  if (last >= 2 && last <= 4) return "пункта";
+  return "пунктов";
+}
+
 function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string) => void }) {
   const [title, setTitle] = useState("");
   const [raw, setRaw] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pasteNote, setPasteNote] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
   const lines = useMemo(() => parseChecklistLines(raw), [raw]);
+
+  async function pasteFromClipboard() {
+    setPasteNote(null);
+    if (!navigator.clipboard?.readText) {
+      setPasteNote("Не удалось прочитать буфер. Нажмите и удерживайте поле, чтобы вставить текст вручную.");
+      return;
+    }
+    setPasting(true);
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        setPasteNote("Буфер обмена пуст");
+        return;
+      }
+      const area = areaRef.current;
+      const start = area?.selectionStart ?? raw.length;
+      const end = area?.selectionEnd ?? raw.length;
+      setRaw(insertClipboardText(raw, start, end, text));
+      setError(null);
+    } catch {
+      setPasteNote("Не удалось прочитать буфер. Нажмите и удерживайте поле, чтобы вставить текст вручную.");
+    } finally {
+      setPasting(false);
+    }
+  }
 
   async function submit() {
     const name = title.trim();
@@ -187,21 +224,43 @@ function CreateChecklist({ onBack, onCreated }: { onBack: () => void; onCreated:
       >
         <label className="block">
           <span className="label">Название</span>
-          <input className="field" value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
-        </label>
-        <label className="block">
-          <span className="label">Пункты, можно вставить из буфера</span>
-          <textarea
+          <input
             className="field"
-            rows={6}
-            value={raw}
-            placeholder={"Café de Flore\nLe Comptoir du Relais\nSeptime"}
-            onChange={(event) => setRaw(event.target.value)}
+            value={title}
+            maxLength={80}
+            placeholder="Например, Рестораны в Париже"
+            onChange={(event) => setTitle(event.target.value)}
           />
         </label>
+        <div className="block">
+          <span className="label">Пункты, можно вставить из буфера</span>
+          <div className="check-paste-field">
+            <textarea
+              ref={areaRef}
+              className="field"
+              rows={6}
+              value={raw}
+              placeholder="Вставьте список — каждый пункт с новой строки"
+              onChange={(event) => {
+                setPasteNote(null);
+                setRaw(event.target.value);
+              }}
+            />
+            <button
+              type="button"
+              className="check-paste"
+              aria-label="Вставить из буфера обмена"
+              disabled={pasting}
+              onClick={() => void pasteFromClipboard()}
+            >
+              <ClipboardPaste className="size-4" /> Вставить
+            </button>
+          </div>
+          {pasteNote ? <p className="url-error">{pasteNote}</p> : null}
+        </div>
         <div className="check-preview glass">
           <strong>
-            {lines.length} {lines.length === 1 ? "строка" : lines.length >= 2 && lines.length <= 4 ? "строки" : "строк"}
+            {lines.length} {itemsWord(lines.length)}
           </strong>
           {lines.length === 0 ? (
             <p>Пустые строки не станут пунктами. Список можно создать и дополнить позже.</p>
