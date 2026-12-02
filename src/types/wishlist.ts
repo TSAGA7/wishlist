@@ -58,6 +58,8 @@ export interface Wish {
 export interface Checklist {
   id: string;
   title: string;
+  /** Wide banner. Absent on lists created before covers existed. */
+  coverImage?: string | null;
   order: number;
   createdAt: number;
   updatedAt: number;

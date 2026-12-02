@@ -1,26 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ClipboardPaste, ListChecks, MoreHorizontal, Pencil, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Check, ChevronLeft, ClipboardPaste, ImagePlus, Link2, ListChecks, MoreHorizontal, Pencil, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
 import { AnchoredPopover } from "@/components/anchored-popover";
+import { CoverImage } from "@/components/cover-image";
 import {
   addChecklistItem,
   createChecklist,
   loadChecklists,
+  putPhoto,
+  removeChecklist,
   removeChecklistItem,
+  removePhoto,
   renameChecklistItem,
   saveChecklistItemNote,
   toggleChecklistItem,
+  updateChecklist,
 } from "@/database/wishlist-db";
 import { insertClipboardText, parseChecklistLines } from "@/lib/checklist-import";
+import { canonicalUrl } from "@/lib/draft";
 import type { Checklist, ChecklistItem } from "@/types/wishlist";
-
-function listsWord(count: number): string {
-  const abs = Math.abs(count) % 100;
-  const last = abs % 10;
-  if (abs > 10 && abs < 20) return "списков";
-  if (last === 1) return "список";
-  if (last >= 2 && last <= 4) return "списка";
-  return "списков";
-}
 
 export function ChecklistsScreen({ onBack }: { onBack: () => void }) {
   const [lists, setLists] = useState<Checklist[]>([]);
@@ -140,11 +138,6 @@ export function ChecklistsScreen({ onBack }: { onBack: () => void }) {
           })}
           {visible.length === 0 ? <li className="empty-card glass">Ничего не нашлось</li> : null}
         </ul>
-      )}
-      {lists.length === 0 ? null : (
-        <p className="check-count">
-          {lists.length} {listsWord(lists.length)}
-        </p>
       )}
     </section>
   );
@@ -309,7 +302,10 @@ function ChecklistDetail({
   const [editText, setEditText] = useState("");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [listMenu, setListMenu] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement | null>(null);
+  const listMenuAnchor = useRef<HTMLButtonElement>(null);
 
   async function saveNote() {
     if (!noteId) return;
@@ -325,8 +321,50 @@ function ChecklistDetail({
           <ChevronLeft className="size-5" />
         </button>
         <h1>{list.title}</h1>
-        <span />
+        <button
+          ref={listMenuAnchor}
+          type="button"
+          className="icon-btn"
+          aria-label="Действия списка"
+          aria-expanded={listMenu}
+          onClick={() => {
+            setMenuId(null);
+            setListMenu((open) => !open);
+          }}
+        >
+          <MoreHorizontal className="size-5" />
+        </button>
       </div>
+      <AnchoredPopover anchor={listMenuAnchor} open={listMenu} label="Действия списка" onClose={() => setListMenu(false)}>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setListMenu(false);
+            setEditing(true);
+          }}
+        >
+          <Pencil className="size-4" /> Редактировать
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setListMenu(false);
+            void removeChecklist(list.id).then(async () => {
+              await onChange();
+              onBack();
+            });
+          }}
+        >
+          <Trash2 className="size-4" /> Удалить
+        </button>
+      </AnchoredPopover>
+      {list.coverImage ? (
+        <div className="check-cover">
+          <CoverImage src={list.coverImage} />
+        </div>
+      ) : null}
       <div className="check-hero">
         <div className="check-hero__row">
           <strong>
@@ -487,6 +525,177 @@ function ChecklistDetail({
           <Plus className="size-4" /> Добавить пункт
         </button>
       ) : null}
+      {editing ? (
+        <ChecklistEditor
+          list={list}
+          onClose={() => setEditing(false)}
+          onSaved={async () => {
+            setEditing(false);
+            await onChange();
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+function ChecklistEditor({
+  list,
+  onClose,
+  onSaved,
+}: {
+  list: Checklist;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [title, setTitle] = useState(list.title);
+  const [cover, setCover] = useState<string | null>(list.coverImage ?? null);
+  const [menu, setMenu] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const coverRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function replaceCover(next: string | null) {
+    const previous = cover;
+    setCover(next);
+    if (previous?.startsWith("idb:") && previous !== list.coverImage && previous !== next) await removePhoto(previous);
+  }
+
+  function close() {
+    if (cover?.startsWith("idb:") && cover !== (list.coverImage ?? null)) void removePhoto(cover);
+    onClose();
+  }
+
+  async function onGallery(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setNote("Нужна фотография");
+      return;
+    }
+    setNote(null);
+    const ref = await putPhoto(file);
+    await replaceCover(ref);
+    setLinkOpen(false);
+  }
+
+  async function applyLink() {
+    const url = canonicalUrl(link);
+    if (!url) {
+      setNote("Некорректная ссылка");
+      return;
+    }
+    setNote(null);
+    await replaceCover(url);
+    setLinkOpen(false);
+  }
+
+  return createPortal(
+    <div className="sheet-root">
+      <button type="button" className="backdrop" aria-label="Закрыть" onClick={close} />
+      <div className="sheet rise collection-sheet" role="dialog" aria-modal="true" aria-labelledby="checklist-editor-title">
+        <div className="collection-sheet__head">
+          <h2 id="checklist-editor-title">Редактировать список</h2>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Закрыть">
+            <X className="size-5" />
+          </button>
+        </div>
+        <form
+          className="collection-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = title.trim();
+            if (!name) return;
+            void updateChecklist(list.id, { title: name, coverImage: cover }).then(onSaved);
+          }}
+        >
+          <button
+            ref={coverRef}
+            type="button"
+            className="check-cover"
+            aria-label={cover ? "Обложка" : "Добавить обложку"}
+            aria-expanded={menu}
+            onClick={() => setMenu((open) => !open)}
+          >
+            {cover ? <CoverImage src={cover} /> : <ImagePlus className="size-6" />}
+          </button>
+          <AnchoredPopover anchor={coverRef} open={menu} label="Обложка" onClose={() => setMenu(false)}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(false);
+                setLinkOpen(false);
+                fileRef.current?.click();
+              }}
+            >
+              <ImagePlus className="size-4" /> {cover ? "Заменить" : "Из галереи"}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(false);
+                setNote(null);
+                setLinkOpen(true);
+              }}
+            >
+              <Link2 className="size-4" /> По ссылке
+            </button>
+            {cover ? (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  setLinkOpen(false);
+                  void replaceCover(null);
+                }}
+              >
+                <Trash2 className="size-4" /> Удалить
+              </button>
+            ) : null}
+          </AnchoredPopover>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              void onGallery(file);
+            }}
+          />
+          {linkOpen ? (
+            <div className="cover-link">
+              <input
+                className="field"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="https://"
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+              />
+              <button type="button" className="find-btn" onClick={() => void applyLink()}>
+                Готово
+              </button>
+            </div>
+          ) : null}
+          {note ? <p className="url-error">{note}</p> : null}
+          <label className="block">
+            <span className="label">Название</span>
+            <input className="field" required maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <button type="submit" className="save">
+            Сохранить
+          </button>
+        </form>
+      </div>
+    </div>,
+    document.body,
   );
 }

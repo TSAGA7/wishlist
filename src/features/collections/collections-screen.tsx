@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronLeft,
   Dumbbell,
@@ -17,8 +18,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { countChecklists, getPhotoBlob, putPhoto, removePhoto } from "@/database/wishlist-db";
+import { countChecklists, putPhoto, removePhoto } from "@/database/wishlist-db";
 import { AnchoredPopover } from "@/components/anchored-popover";
+import { CoverImage } from "@/components/cover-image";
 import { canonicalUrl, emptyCollectionDraft } from "@/lib/draft";
 import { formatMoney } from "@/lib/money";
 
@@ -432,7 +434,7 @@ function CollectionEditor({
     setLinkOpen(false);
   }
 
-  return (
+  return createPortal(
     <div className="sheet-root">
       <button type="button" className="backdrop" aria-label="Закрыть" onClick={onClose} />
       <div className="sheet rise collection-sheet" role="dialog" aria-modal="true" aria-labelledby="collection-editor-title">
@@ -456,11 +458,8 @@ function CollectionEditor({
               className="collection-cover"
               style={{ background: `${form.color}55` }}
               aria-label={form.coverImage ? "Обложка" : "Добавить обложку"}
-              aria-expanded={form.coverImage ? tileMenu : undefined}
-              onClick={() => {
-                if (form.coverImage) setTileMenu((open) => !open);
-                else fileRef.current?.click();
-              }}
+              aria-expanded={tileMenu}
+              onClick={() => setTileMenu((open) => !open)}
             >
               {form.coverImage ? (
                 <CoverImage src={form.coverImage} className="collection-cover__img" />
@@ -474,21 +473,36 @@ function CollectionEditor({
                 role="menuitem"
                 onClick={() => {
                   setTileMenu(false);
+                  setLinkOpen(false);
                   fileRef.current?.click();
                 }}
               >
-                <ImagePlus className="size-4" /> Заменить
+                <ImagePlus className="size-4" /> {form.coverImage ? "Заменить" : "Из галереи"}
               </button>
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => {
                   setTileMenu(false);
-                  void replaceCover(null);
+                  setCoverNote(null);
+                  setLinkOpen(true);
                 }}
               >
-                <Trash2 className="size-4" /> Удалить
+                <Link2 className="size-4" /> По ссылке
               </button>
+              {form.coverImage ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTileMenu(false);
+                    setLinkOpen(false);
+                    void replaceCover(null);
+                  }}
+                >
+                  <Trash2 className="size-4" /> Удалить
+                </button>
+              ) : null}
             </AnchoredPopover>
             <div className="collection-head__fields">
               <label className="block">
@@ -516,65 +530,35 @@ function CollectionEditor({
             </div>
           </div>
 
-          <div>
-            <span className="label">Обложка</span>
-            <div className="cover-actions">
-              <button type="button" className="cover-action" onClick={() => fileRef.current?.click()}>
-                <ImagePlus className="size-4" /> Из галереи
-              </button>
-              <button
-                type="button"
-                className="cover-action"
-                aria-expanded={linkOpen}
-                onClick={() => {
-                  setCoverNote(null);
-                  setLinkOpen((open) => !open);
-                }}
-              >
-                <Link2 className="size-4" /> По ссылке
-              </button>
-              <button
-                type="button"
-                className="cover-action"
-                disabled={!form.coverImage}
-                onClick={() => {
-                  setCoverNote(null);
-                  void replaceCover(null);
-                }}
-              >
-                <Trash2 className="size-4" /> Удалить
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              void onGallery(file);
+            }}
+          />
+          {linkOpen ? (
+            <div className="cover-link">
+              <input
+                className="field"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="https://"
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+              />
+              <button type="button" className="find-btn" onClick={() => void applyLink()}>
+                Готово
               </button>
             </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                void onGallery(file);
-              }}
-            />
-            {linkOpen ? (
-              <div className="cover-link">
-                <input
-                  className="field"
-                  inputMode="url"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="https://"
-                  value={link}
-                  onChange={(event) => setLink(event.target.value)}
-                />
-                <button type="button" className="find-btn" onClick={() => void applyLink()}>
-                  Готово
-                </button>
-              </div>
-            ) : null}
-            {coverNote ? <p className="url-error">{coverNote}</p> : null}
-          </div>
+          ) : null}
+          {coverNote ? <p className="url-error">{coverNote}</p> : null}
 
           <div>
             <span className="label">Цвет подборки</span>
@@ -621,31 +605,8 @@ function CollectionEditor({
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-function CoverImage({ src, className }: { src: string; className?: string }) {
-  const [url, setUrl] = useState<string | null>(src.startsWith("idb:") ? null : src);
-
-  useEffect(() => {
-    if (!src.startsWith("idb:")) {
-      setUrl(src);
-      return;
-    }
-    let alive = true;
-    let objectUrl = "";
-    void getPhotoBlob(src).then((blob) => {
-      if (!alive || !blob) return;
-      objectUrl = URL.createObjectURL(blob);
-      setUrl(objectUrl);
-    });
-    return () => {
-      alive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [src]);
-
-  if (!url) return null;
-  return <img src={url} alt="" className={className} />;
-}

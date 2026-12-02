@@ -359,6 +359,7 @@ export async function createChecklist(title: string, rawItems: string): Promise<
     await store.checklists.add({
       id,
       title: title.trim().slice(0, 80),
+      coverImage: null,
       order,
       createdAt: now,
       updatedAt: now,
@@ -448,10 +449,30 @@ export async function removeChecklistItem(id: string): Promise<void> {
   });
 }
 
+export async function updateChecklist(
+  id: string,
+  patch: { title?: string; coverImage?: string | null },
+): Promise<void> {
+  const store = database();
+  const current = await store.checklists.get(id);
+  if (!current) return;
+  const title = patch.title !== undefined ? patch.title.trim().slice(0, 80) : current.title;
+  if (!title) return;
+  const next: Partial<Checklist> = { title, updatedAt: Date.now() };
+  if (patch.coverImage !== undefined) next.coverImage = patch.coverImage;
+  await store.checklists.update(id, next);
+  const previous = current.coverImage;
+  if (previous?.startsWith("idb:") && patch.coverImage !== undefined && patch.coverImage !== previous) {
+    await removePhoto(previous);
+  }
+}
+
 export async function removeChecklist(id: string): Promise<void> {
   const store = database();
+  const current = await store.checklists.get(id);
   await store.transaction("rw", store.checklists, store.checklistItems, async () => {
     await store.checklistItems.where("checklistId").equals(id).delete();
     await store.checklists.delete(id);
   });
+  if (current?.coverImage?.startsWith("idb:")) await removePhoto(current.coverImage);
 }

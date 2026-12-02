@@ -2907,6 +2907,25 @@ html.light .side button[aria-current="page"] {
   Tokens: ink --text, pearl rows on the lilac paper, accent #6d4dff only on the add action,
   done #2fbe78, hairline borders, radius 1rem, row gap 0.45rem. Motion is 160–220ms.
 */
+.check-cover {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  place-items: center;
+  overflow: hidden;
+  margin: 0.15rem 0 0.85rem;
+  padding: 0;
+  border-radius: 1.15rem;
+  color: var(--muted);
+  background: rgba(109, 77, 255, 0.12);
+}
+
+.check-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .check-hero {
   display: flex;
   flex-direction: column;
@@ -3104,10 +3123,15 @@ html.dark .check-items li.is-done .check-text {
   }
 }
 
+.sheet-root:has(.collection-sheet) {
+  z-index: 80;
+}
+
 .sheet.collection-sheet {
-  bottom: var(--dock-clearance);
-  max-height: calc(100dvh - var(--dock-clearance) - 0.75rem);
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  top: 0.75rem;
+  bottom: calc(-1 * var(--screen-bleed));
+  max-height: none;
+  padding-bottom: calc(1.4rem + var(--screen-bleed));
 }
 
 .collection-sheet__head {
@@ -3182,7 +3206,7 @@ html.dark .check-items li.is-done .check-text {
 
 .anchor-pop {
   position: fixed;
-  z-index: 70;
+  z-index: 90;
   display: grid;
   min-width: 9.6rem;
   padding: 0.3rem;
