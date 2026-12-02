@@ -1473,18 +1473,52 @@ html.light .chip {
 .wish-screen__photo {
   position: relative;
   overflow: hidden;
-  height: min(30vh, 236px);
-  min-height: 9.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 1.7rem;
-  background: #1a1630;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  height: min(52vh, 460px);
+  min-height: 17rem;
+  margin: 0 -1rem;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse 42% 28% at 50% 46%, rgba(120, 70, 210, 0.45), transparent 70%),
+    radial-gradient(circle at 50% 42%, #3a2268 0%, #1a0d33 58%, #0c0618 100%);
+}
+
+.wish-screen__stars,
+.wish-screen__halo {
+  position: absolute;
+  pointer-events: none;
+}
+
+.wish-screen__stars {
+  inset: 0;
+  background:
+    radial-gradient(circle at 12% 24%, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 78% 16%, rgba(255, 255, 255, 0.75) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 42%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.4px),
+    radial-gradient(circle at 22% 68%, rgba(255, 255, 255, 0.45) 0 1px, transparent 1.4px),
+    radial-gradient(circle at 64% 28%, rgba(220, 190, 255, 0.8) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 40% 18%, rgba(255, 255, 255, 0.35) 0 1px, transparent 1.3px);
+}
+
+.wish-screen__halo {
+  z-index: 0;
+  left: 50%;
+  bottom: 11%;
+  width: min(78%, 22rem);
+  height: 22%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 2px solid rgba(216, 156, 255, 0.92);
+  box-shadow:
+    0 0 14px 3px rgba(186, 90, 255, 0.95),
+    0 0 42px 12px rgba(140, 50, 255, 0.55),
+    inset 0 0 18px rgba(200, 130, 255, 0.65);
 }
 
 .wish-screen__photo img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .wish-screen__title {
@@ -2343,9 +2377,14 @@ html.light .chip {
 .photo-stage__img,
 .wish-screen__photo > img {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  position: relative;
+  z-index: 1;
+  padding: 7% 9% 14%;
+  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.38));
 }
 
 .photo-spinner,
@@ -2374,9 +2413,61 @@ html.light .chip {
 .wish-screen__photo > .photo-stage,
 .wish-screen__photo > img {
   position: absolute;
+  z-index: 1;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.photo-stage__status {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 0.85rem;
+  display: inline-flex;
+  max-width: calc(100% - 1.5rem);
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  color: white;
+  background: rgba(12, 6, 24, 0.72);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  text-align: left;
+  transform: translateX(-50%);
+  backdrop-filter: blur(10px);
+}
+
+.photo-stage__status .photo-spinner {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.photo-cutout-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.photo-cutout-note button {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+img.thumb.is-cutout,
+.thumb.is-cutout {
+  object-fit: contain;
+  padding: 0.2rem;
+  background:
+    radial-gradient(ellipse at 50% 72%, rgba(170, 80, 255, 0.7), transparent 62%),
+    #160c2c;
 }
 
 @keyframes photo-spin {
@@ -2500,7 +2591,7 @@ html.light .chip {
 .wish-screen__photo-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .pop {
@@ -2586,7 +2677,6 @@ html.light .find-btn {
   color: #3c2a86;
 }
 
-html.light .wish-screen__photo,
 html.light .image-fallback {
   background: #efeafc;
 }

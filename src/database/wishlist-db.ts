@@ -28,6 +28,8 @@ export interface PhotoRow {
   blob: Blob;
   mime: string;
   createdAt: number;
+  /** True after the background has been removed, or the file was already transparent. */
+  cutout?: boolean;
 }
 
 type WishlistDB = Dexie & {
@@ -288,10 +290,29 @@ export async function putPhoto(blob: Blob, id = crypto.randomUUID()): Promise<st
   return `idb:${id}`;
 }
 
-export async function getPhotoBlob(ref: string): Promise<Blob | null> {
+export async function getPhoto(ref: string): Promise<PhotoRow | null> {
   if (!ref.startsWith("idb:")) return null;
-  const row = await database().photos.get(ref.slice(4));
+  return (await database().photos.get(ref.slice(4))) ?? null;
+}
+
+export async function getPhotoBlob(ref: string): Promise<Blob | null> {
+  const row = await getPhoto(ref);
   return row?.blob ?? null;
+}
+
+/** Replaces pixels in place. The `idb:` id stays, so wishes keep pointing at the same photo. */
+export async function replacePhoto(ref: string, blob: Blob, cutout: boolean): Promise<boolean> {
+  if (!ref.startsWith("idb:")) return false;
+  const store = database();
+  const row = await store.photos.get(ref.slice(4));
+  if (!row) return false;
+  await store.photos.put({
+    ...row,
+    blob,
+    mime: blob.type || row.mime || "image/png",
+    cutout,
+  });
+  return true;
 }
 
 export async function removePhoto(ref: string | null): Promise<void> {

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   Camera,
@@ -15,6 +15,8 @@ import {
 import { OverlayFrame, useOverlayClose } from "@/components/overlay-frame";
 import { putPhoto, removePhoto } from "@/database/wishlist-db";
 import { Thumb } from "@/features/wishes/thumb";
+import { useCutoutView } from "@/features/wishes/use-wish-image";
+import { ensureCutout, retryCutout } from "@/lib/cutout";
 import { canonicalUrl, hostOf } from "@/lib/draft";
 import { kindLabel } from "@/lib/kinds";
 import { CURRENCIES, currencyLabel, type Currency } from "@/lib/money";
@@ -66,6 +68,11 @@ function EditorSheetBody({
   const [status, setStatus] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastParsed = useRef("");
+  const cutout = useCutoutView(form.image);
+
+  useEffect(() => {
+    void ensureCutout(form.image);
+  }, [form.image]);
 
   async function pull(raw: string, force: boolean) {
     const trimmed = raw.trim();
@@ -256,6 +263,16 @@ function EditorSheetBody({
                 )}
               </div>
             </div>
+            {cutout.label ? (
+              <span className="photo-cutout-note">
+                {cutout.label}
+                {cutout.phase === "failed" && form.image ? (
+                  <button type="button" onClick={() => form.image && retryCutout(form.image)}>
+                    Повторить
+                  </button>
+                ) : null}
+              </span>
+            ) : null}
             <input
               ref={fileRef}
               type="file"

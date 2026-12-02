@@ -3,22 +3,37 @@ import { createPortal } from "react-dom";
 import {
   Archive,
   Calendar,
+  CalendarDays,
   Check,
   ChevronLeft,
+  Circle,
   Coins,
   ExternalLink,
+  MapPin,
   MoreHorizontal,
   Pencil,
+  Plane,
+  ShoppingBag,
   Trash2,
+  UtensilsCrossed,
 } from "lucide-react";
 import { OverlayFrame, useOverlayClose } from "@/components/overlay-frame";
 import { useDismissable } from "@/hooks/use-dismissable";
 import { SavingsPanel } from "@/features/savings/savings-panel";
 import { Thumb } from "@/features/wishes/thumb";
+import { ensureCutout } from "@/lib/cutout";
 import { canonicalUrl } from "@/lib/draft";
 import { kindLabel } from "@/lib/kinds";
 import { formatMoney } from "@/lib/money";
-import type { Wish } from "@/types/wishlist";
+import type { Wish, WishKind } from "@/types/wishlist";
+
+const KIND_ICONS: Record<WishKind, typeof ShoppingBag> = {
+  purchase: ShoppingBag,
+  trip: Plane,
+  venue: UtensilsCrossed,
+  place: MapPin,
+  event: CalendarDays,
+};
 
 function priorityLabel(wish: Wish): string {
   if (wish.priority === "critical") return "Критический";
@@ -73,6 +88,11 @@ function WishScreen({
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuRef = useDismissable(menu, () => setMenu(false), menuBtnRef);
   const deadline = wish.savingsEnabled ? formatDeadline(wish.deadline) : null;
+  const KindIcon = KIND_ICONS[wish.kind];
+
+  useEffect(() => {
+    void ensureCutout(wish.image);
+  }, [wish.image]);
   const cost = wish.price ?? wish.targetAmount;
   const link = canonicalUrl(wish.url);
 
@@ -159,14 +179,18 @@ function WishScreen({
 
       <div className="wish-screen__body">
         <div className="wish-screen__photo">
+          <span className="wish-screen__stars" aria-hidden="true" />
+          <span className="wish-screen__halo" aria-hidden="true" />
           <Thumb src={wish.image} kind={wish.kind} className="wish-screen__photo-img" priority frame="cover" />
         </div>
 
         <h1 className="wish-screen__title">{wish.title}</h1>
         <div className="wish-screen__tags">
-          <span className="chip">{kindLabel(wish.kind)}</span>
-          <span className={`chip ${wish.priority === "high" || wish.priority === "critical" ? "chip-hot" : ""}`}>
-            {priorityLabel(wish)}
+          <span className="chip">
+            <KindIcon className="size-3.5" /> {kindLabel(wish.kind)}
+          </span>
+          <span className="chip">
+            <Circle className="size-3.5" /> {priorityLabel(wish)}
           </span>
         </div>
 

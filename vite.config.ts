@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -20,12 +20,21 @@ function offlineWorker(): Plugin {
       outDir = config.build.outDir;
     },
     closeBundle() {
+      // onnxruntime's bundler copy of the 24MB wasm is unused: the cutout loads wasm from the model CDN.
+      const dropWasm = (dir: string) => {
+        for (const name of readdirSync(dir)) {
+          const full = join(dir, name);
+          if (statSync(full).isDirectory()) dropWasm(full);
+          else if (name.endsWith(".wasm")) unlinkSync(full);
+        }
+      };
+      dropWasm(outDir);
       const files: string[] = [];
       const walk = (dir: string) => {
         for (const name of readdirSync(dir)) {
           const full = join(dir, name);
           if (statSync(full).isDirectory()) walk(full);
-          else if (name !== "sw.js") files.push(relative(outDir, full).split("\\").join("/"));
+          else if (name !== "sw.js" && !name.includes("ort.")) files.push(relative(outDir, full).split("\\").join("/"));
         }
       };
       walk(outDir);
@@ -100,12 +109,31 @@ self.addEventListener("fetch", (event) => {
 // base './' keeps the build working from GitHub Pages /wishlist/ (same as My World / Fitapp).
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss(), offlineWorker()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  optimizeDeps: {
+    exclude: ["@imgly/background-removal", "onnxruntime-web"],
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "cutout-single-thread",
+      enforce: "pre",
+      transform(code, id) {
+        if (!id.includes("@imgly/background-removal")) return;
+        // GitHub Pages is not cross-origin isolated, so a threaded WASM session fails.
+        return code.replace(
+          "var maxNumThreads = () => navigator.hardwareConcurrency ?? 4;",
+          "var maxNumThreads = () => (globalThis.crossOriginIsolated ? navigator.hardwareConcurrency ?? 1 : 1);",
+        );
+      },
+    },
+    offlineWorker(),
+  ],
   build: {
     outDir: "dist",
     emptyOutDir: true,
