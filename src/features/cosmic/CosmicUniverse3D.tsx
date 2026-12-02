@@ -69,6 +69,7 @@ type SceneApi = {
   zoom: number;
   drag: { active: boolean; x: number; y: number; moved: boolean; pointerId: number | null };
   reducedMotion: boolean;
+  rebuildMeshes: () => void;
   dispose: () => void;
 };
 
@@ -262,7 +263,6 @@ export default function CosmicUniverse3D({
   const [textureUrls, setTextureUrls] = useState<TextureMap>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [sceneEpoch, setSceneEpoch] = useState(0);
 
   const resolveTexture = useCallback((id: string, url: string | null) => {
     setTextureUrls((current) => (current[id] === url ? current : { ...current, [id]: url }));
@@ -283,6 +283,29 @@ export default function CosmicUniverse3D({
     });
     return ranked.filter((wish) => wish.image).slice(0, maxTextures);
   }, [visible, maxTextures]);
+
+  const meshStateRef = useRef({
+    visible,
+    textureUrls,
+    texturedWishes,
+    sphereWidthSegments,
+    sphereHeightSegments,
+    atmosphereWidthSegments,
+    atmosphereHeightSegments,
+    maxTextureSize,
+    mobile,
+  });
+  meshStateRef.current = {
+    visible,
+    textureUrls,
+    texturedWishes,
+    sphereWidthSegments,
+    sphereHeightSegments,
+    atmosphereWidthSegments,
+    atmosphereHeightSegments,
+    maxTextureSize,
+    mobile,
+  };
 
   const selected = visible.find((wish) => wish.id === selectedId) ?? null;
 
@@ -394,6 +417,7 @@ export default function CosmicUniverse3D({
       zoom: 15,
       drag: { active: false, x: 0, y: 0, moved: false, pointerId: null },
       reducedMotion,
+      rebuildMeshes: () => undefined,
       dispose: () => undefined,
     };
 
@@ -407,6 +431,91 @@ export default function CosmicUniverse3D({
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
+
+    api.rebuildMeshes = () => {
+      const state = meshStateRef.current;
+      const generation = ++meshGeneration.current;
+      const texturedIds = new Set(state.texturedWishes.map((wish) => wish.id));
+
+      for (const mesh of meshes.values()) {
+        world.remove(mesh);
+        disposeObjectTree(mesh);
+      }
+      meshes.clear();
+
+      state.visible.forEach((wish, index) => {
+        const radius = radiusFor(wish.size);
+        const geometry = new THREE.SphereGeometry(radius, state.sphereWidthSegments, state.sphereHeightSegments);
+        const imageUrl = texturedIds.has(wish.id) ? state.textureUrls[wish.id] : null;
+        const material = new THREE.MeshStandardMaterial({
+          color: imageUrl ? "#ffffff" : FALLBACK_COLORS[wish.kind],
+          roughness: 0.78,
+          metalness: 0.04,
+        });
+
+        if (imageUrl) {
+          void downscaleTextureSource(imageUrl, state.maxTextureSize).then((source) => {
+            if (generation !== meshGeneration.current) return;
+            if (!meshes.has(wish.id)) return;
+            if (!source) {
+              material.color.set(FALLBACK_COLORS[wish.kind]);
+              material.needsUpdate = true;
+              return;
+            }
+            const texture = new THREE.Texture(source);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.needsUpdate = true;
+            texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            if (state.mobile) {
+              texture.minFilter = THREE.LinearFilter;
+              texture.generateMipmaps = false;
+            }
+            if (generation !== meshGeneration.current || !meshes.has(wish.id)) {
+              texture.dispose();
+              return;
+            }
+            material.map?.dispose();
+            material.map = texture;
+            material.color.set("#ffffff");
+            material.needsUpdate = true;
+          });
+        }
+
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.copy(positionFor(wish, index));
+        mesh.userData.wishId = wish.id;
+        mesh.rotation.set((index % 5) * 0.12, (index % 7) * 0.18, 0);
+
+        const atmosphere = new THREE.Mesh(
+          new THREE.SphereGeometry(radius * 1.09, state.atmosphereWidthSegments, state.atmosphereHeightSegments),
+          new THREE.MeshBasicMaterial({
+            color: wish.priority === "critical" ? "#ffb5df" : "#a98bff",
+            transparent: true,
+            opacity: wish.priority === "critical" ? 0.18 : 0.1,
+            side: THREE.BackSide,
+            depthWrite: false,
+          }),
+        );
+        mesh.add(atmosphere);
+
+        if (wish.priority === "high" || wish.priority === "critical") {
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(radius * 1.34, 0.018, state.mobile ? 6 : 8, state.mobile ? 64 : 96),
+            new THREE.MeshBasicMaterial({
+              color: wish.priority === "critical" ? "#ffd0e8" : "#bba2ff",
+              transparent: true,
+              opacity: 0.76,
+            }),
+          );
+          ring.rotation.x = Math.PI * 0.43;
+          ring.rotation.y = Math.PI * 0.12;
+          mesh.add(ring);
+        }
+
+        world.add(mesh);
+        meshes.set(wish.id, mesh);
+      });
+    };
 
     const activePointers = new Map<number, { x: number; y: number }>();
     let lastPinchDistance = 0;
@@ -562,113 +671,27 @@ export default function CosmicUniverse3D({
     };
 
     sceneApi.current = api;
-    setSceneEpoch((value) => value + 1);
+    let cancelled = false;
+    resize();
+    api.rebuildMeshes();
     if (!document.hidden) startLoop();
+    requestAnimationFrame(() => {
+      if (cancelled) return;
+      resize();
+      if (!document.hidden) startLoop();
+    });
 
     return () => {
+      cancelled = true;
       api.dispose();
       sceneApi.current = null;
     };
   }, [mobile, starCount]);
 
-  // Rebuild only the wish meshes when filters or local/remote image URLs change.
+  // Rebuild planets when the filtered wish list or resolved image URLs change.
   useEffect(() => {
-    const api = sceneApi.current;
-    if (!api || !sceneEpoch) return;
-
-    const generation = ++meshGeneration.current;
-    const texturedIds = new Set(texturedWishes.map((wish) => wish.id));
-
-    for (const mesh of api.meshes.values()) {
-      api.world.remove(mesh);
-      disposeObjectTree(mesh);
-    }
-    api.meshes.clear();
-
-    visible.forEach((wish, index) => {
-      const radius = radiusFor(wish.size);
-      const geometry = new THREE.SphereGeometry(radius, sphereWidthSegments, sphereHeightSegments);
-      const imageUrl = texturedIds.has(wish.id) ? textureUrls[wish.id] : null;
-      const material = new THREE.MeshStandardMaterial({
-        color: imageUrl ? "#ffffff" : FALLBACK_COLORS[wish.kind],
-        roughness: 0.78,
-        metalness: 0.04,
-      });
-
-      if (imageUrl) {
-        void downscaleTextureSource(imageUrl, maxTextureSize).then((source) => {
-          if (generation !== meshGeneration.current) return;
-          if (!api.meshes.has(wish.id)) return;
-          if (!source) {
-            material.color.set(FALLBACK_COLORS[wish.kind]);
-            material.needsUpdate = true;
-            return;
-          }
-          const texture = new THREE.Texture(source);
-          texture.colorSpace = THREE.SRGBColorSpace;
-          texture.needsUpdate = true;
-          texture.anisotropy = Math.min(4, api.renderer.capabilities.getMaxAnisotropy());
-          if (mobile) {
-            texture.minFilter = THREE.LinearFilter;
-            texture.generateMipmaps = false;
-          }
-          if (generation !== meshGeneration.current || !api.meshes.has(wish.id)) {
-            texture.dispose();
-            return;
-          }
-          material.map?.dispose();
-          material.map = texture;
-          material.color.set("#ffffff");
-          material.needsUpdate = true;
-        });
-      }
-
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.copy(positionFor(wish, index));
-      mesh.userData.wishId = wish.id;
-      mesh.rotation.set((index % 5) * 0.12, (index % 7) * 0.18, 0);
-
-      const atmosphere = new THREE.Mesh(
-        new THREE.SphereGeometry(radius * 1.09, atmosphereWidthSegments, atmosphereHeightSegments),
-        new THREE.MeshBasicMaterial({
-          color: wish.priority === "critical" ? "#ffb5df" : "#a98bff",
-          transparent: true,
-          opacity: wish.priority === "critical" ? 0.18 : 0.1,
-          side: THREE.BackSide,
-          depthWrite: false,
-        }),
-      );
-      mesh.add(atmosphere);
-
-      if (wish.priority === "high" || wish.priority === "critical") {
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(radius * 1.34, 0.018, mobile ? 6 : 8, mobile ? 64 : 96),
-          new THREE.MeshBasicMaterial({
-            color: wish.priority === "critical" ? "#ffd0e8" : "#bba2ff",
-            transparent: true,
-            opacity: 0.76,
-          }),
-        );
-        ring.rotation.x = Math.PI * 0.43;
-        ring.rotation.y = Math.PI * 0.12;
-        mesh.add(ring);
-      }
-
-      api.world.add(mesh);
-      api.meshes.set(wish.id, mesh);
-    });
-  }, [
-    sceneEpoch,
-    visible,
-    textureUrls,
-    texturedWishes,
-    sphereWidthSegments,
-    sphereHeightSegments,
-    atmosphereWidthSegments,
-    atmosphereHeightSegments,
-    maxTextureSize,
-    mobile,
-  ]);
+    sceneApi.current?.rebuildMeshes();
+  }, [visible, textureUrls, texturedWishes]);
 
   const zoomBy = (factor: number) => {
     const api = sceneApi.current;
