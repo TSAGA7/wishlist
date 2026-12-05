@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Pencil,
   Trash2,
+  UsersRound,
 } from "lucide-react";
 import { OverlayFrame, useOverlayClose } from "@/components/overlay-frame";
 import { useDismissable } from "@/hooks/use-dismissable";
@@ -107,16 +108,27 @@ function WishScreen({
         <h2 id="wish-screen-title" className="wish-screen__heading">
           {wish.title}
         </h2>
-        <button
-          ref={menuBtnRef}
-          type="button"
-          className="wish-screen__icon"
-          aria-label="Ещё"
-          aria-expanded={menu}
-          onClick={() => setMenu((open) => !open)}
-        >
-          <MoreHorizontal className="size-5" />
-        </button>
+        <div className="wish-screen__actions">
+          <button
+            type="button"
+            className="wish-screen__icon"
+            aria-label="Общий доступ"
+            title="Общий доступ"
+            onClick={() => setShareOpen(true)}
+          >
+            <UsersRound className="size-5" />
+          </button>
+          <button
+            ref={menuBtnRef}
+            type="button"
+            className="wish-screen__icon"
+            aria-label="Ещё"
+            aria-expanded={menu}
+            onClick={() => setMenu((open) => !open)}
+          >
+            <MoreHorizontal className="size-5" />
+          </button>
+        </div>
         {menu && menuPos
           ? createPortal(
               <div
@@ -222,9 +234,6 @@ function WishScreen({
         ) : null}
       </div>
       <footer className="wish-screen__foot">
-        <button type="button" className="share-launch" onClick={() => setShareOpen(true)}>
-          Общий доступ
-        </button>
         <button type="button" className="save" onClick={onComplete}>
           <Check className="size-5" /> Исполнено
         </button>
