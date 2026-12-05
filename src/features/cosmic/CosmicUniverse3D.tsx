@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useWishImage } from "@/features/wishes/use-wish-image";
 import type { WishKind } from "@/types/wishlist";
+import { createPlanetPhotoPatch, loadPlanetPhotoTexture } from "@/features/cosmic/planet-photo";
 import {
   createConstellationLinks,
   createUniversePositions,
@@ -77,6 +78,7 @@ type SceneApi = {
   cameraTarget: THREE.Vector3;
   zoom: number;
   focusId: string | null;
+  focusMeasured: boolean;
   userNavigated: boolean;
   framed: boolean;
   drag: { active: boolean; x: number; y: number; moved: boolean; pointerId: number | null };
@@ -84,6 +86,7 @@ type SceneApi = {
   rebuildMeshes: () => void;
   fitOverview: (snap?: boolean) => void;
   focusOn: (id: string) => void;
+  syncPhotos: () => void;
   setDistance: (distance: number) => void;
   dispose: () => void;
 };
@@ -113,7 +116,7 @@ const ATMOSPHERE_COLORS: Record<WishKind, string> = {
   event: "#e4cb78",
 };
 
-const MIN_DISTANCE = 2.35;
+const MIN_DISTANCE = 1.2;
 const MAX_DISTANCE = 38;
 
 function kindLabel(kind: WishKind): string {
@@ -167,60 +170,37 @@ function canUseWebGL(): boolean {
   }
 }
 
+function disposeMeshResources(object: THREE.Mesh): void {
+  if (object.userData.resourcesReleased) return;
+  object.userData.resourcesReleased = true;
+  object.geometry?.dispose();
+  const materials = Array.isArray(object.material) ? object.material : [object.material];
+  const seen = new Set<THREE.Texture>();
+  for (const material of materials) {
+    const typed = material as THREE.MeshStandardMaterial;
+    const textures = [typed.map, typed.emissiveMap, typed.normalMap, typed.roughnessMap, typed.metalnessMap, typed.alphaMap];
+    for (const texture of textures) {
+      if (!texture || seen.has(texture)) continue;
+      seen.add(texture);
+      texture.dispose();
+    }
+    material.dispose();
+  }
+}
+
 function disposeObjectTree(root: THREE.Object3D): void {
   root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    object.geometry.dispose();
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of materials) {
-      const typed = material as THREE.MeshStandardMaterial;
-      const textures = [typed.map, typed.emissiveMap, typed.normalMap, typed.roughnessMap, typed.metalnessMap, typed.alphaMap];
-      const seen = new Set<THREE.Texture>();
-      for (const texture of textures) {
-        if (!texture || seen.has(texture)) continue;
-        seen.add(texture);
-        texture.dispose();
-      }
-      material.dispose();
-    }
+    if (object instanceof THREE.Mesh) disposeMeshResources(object);
   });
 }
 
-/** Center-crops a photo so the sphere keeps a natural aspect instead of stretching it. */
-function preparePlanetSource(url: string, maxSize: number): Promise<HTMLCanvasElement | HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.decoding = "async";
-    if (!url.startsWith("blob:") && !url.startsWith("data:")) {
-      image.crossOrigin = "anonymous";
-    }
-    image.onload = () => {
-      const width = image.naturalWidth || image.width;
-      const height = image.naturalHeight || image.height;
-      if (!width || !height) {
-        resolve(image);
-        return;
-      }
-      const side = Math.min(width, height);
-      const output = Math.max(1, Math.min(maxSize, side));
-      const canvas = document.createElement("canvas");
-      canvas.width = output;
-      canvas.height = output;
-      const context = canvas.getContext("2d");
-      if (!context) {
-        resolve(image);
-        return;
-      }
-      try {
-        context.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, output, output);
-        resolve(canvas);
-      } catch {
-        resolve(image);
-      }
-    };
-    image.onerror = () => resolve(null);
-    image.src = url;
-  });
+function clearPhotoInset(mesh: THREE.Mesh): void {
+  const patch = mesh.getObjectByName("wish-photo-inset");
+  if (patch instanceof THREE.Mesh) {
+    mesh.remove(patch);
+    disposeMeshResources(patch);
+  }
+  delete mesh.userData.photoUrl;
 }
 
 /** Resolves existing remote and idb: image references using the app's current image hook. */
@@ -267,6 +247,7 @@ export default function CosmicUniverse3D({
   const [textureUrls, setTextureUrls] = useState<TextureMap>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
+  const overviewKeyRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -448,6 +429,7 @@ export default function CosmicUniverse3D({
       cameraTarget: new THREE.Vector3(0, 0, 14),
       zoom: 14,
       focusId: null,
+      focusMeasured: false,
       userNavigated: false,
       framed: false,
       drag: { active: false, x: 0, y: 0, moved: false, pointerId: null },
@@ -455,6 +437,7 @@ export default function CosmicUniverse3D({
       rebuildMeshes: () => undefined,
       fitOverview: () => undefined,
       focusOn: () => undefined,
+      syncPhotos: () => undefined,
       setDistance: () => undefined,
       dispose: () => undefined,
     };
@@ -500,7 +483,30 @@ export default function CosmicUniverse3D({
       api.cameraTarget.copy(api.target).addScaledVector(direction, next);
     };
 
+    const facePhotoTowardCamera = (mesh: THREE.Mesh, viewAxis: THREE.Vector3) => {
+      const localAxis = viewAxis.clone().applyQuaternion(world.getWorldQuaternion(new THREE.Quaternion()).invert());
+      if (localAxis.lengthSq() < 1e-8) return;
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), localAxis.normalize());
+    };
+
+    const focusDistance = (radius: number) => {
+      const band = chromeBand();
+      let bottom = band.bottom;
+      const detail = host.closest(".cosmic-universe")?.querySelector(".wu-detail");
+      if (detail && detail.getClientRects().length > 0) {
+        const measured = host.getBoundingClientRect().top + band.height - detail.getBoundingClientRect().top;
+        if (measured > bottom) bottom = measured;
+      } else {
+        bottom = Math.max(bottom, band.height * 0.3);
+      }
+      const usable = THREE.MathUtils.clamp(1 - band.top / band.height - bottom / band.height, 0.42, 0.78);
+      const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+      const distance = radius / (0.6 * usable * Math.tan(halfFov));
+      return THREE.MathUtils.clamp(distance, Math.max(MIN_DISTANCE, radius * 2.4), 18);
+    };
+
     api.fitOverview = (snap = false) => {
+      for (const mesh of meshes.values()) mesh.quaternion.identity();
       world.rotation.set(0, 0, 0);
       world.updateWorldMatrix(true, false);
       const positions = createUniversePositions(meshStateRef.current.visible);
@@ -514,22 +520,33 @@ export default function CosmicUniverse3D({
       look.y += yShift;
       world.localToWorld(look);
       api.focusId = null;
+      api.focusMeasured = false;
       placeCamera(look, distance, snap);
     };
 
     api.focusOn = (id: string) => {
       const mesh = meshes.get(id);
       if (!mesh) return;
-      world.updateWorldMatrix(true, false);
-      const look = new THREE.Vector3();
-      mesh.getWorldPosition(look);
+      world.updateMatrixWorld(true);
+      const planet = new THREE.Vector3();
+      mesh.getWorldPosition(planet);
       const radius = universePlanetRadius((mesh.userData.size as UniverseWish["size"]) ?? "moon");
-      const distance = THREE.MathUtils.clamp(radius * 4.7, 2.7, 6.4);
-      const forward = new THREE.Vector3(0, 0.16, 1).transformDirection(world.matrixWorld).normalize();
+      const distance = focusDistance(radius);
+      const direction = new THREE.Vector3();
+      if (api.focusId === id) direction.subVectors(api.cameraTarget, api.target);
+      if (direction.lengthSq() < 1e-6) {
+        camera.getWorldDirection(direction).negate();
+        direction.y += 0.08;
+      }
+      if (direction.lengthSq() < 1e-6) direction.set(0, 0, 1);
+      direction.normalize();
+      facePhotoTowardCamera(mesh, direction);
+      const detail = host.closest(".cosmic-universe")?.querySelector(".wu-detail");
+      api.focusMeasured = Boolean(detail && detail.getClientRects().length > 0);
       api.focusId = id;
-      api.target.copy(look);
+      api.target.copy(planet);
       api.zoom = distance;
-      api.cameraTarget.copy(look).addScaledVector(forward, distance);
+      api.cameraTarget.copy(planet).addScaledVector(direction, distance);
     };
 
     const resize = () => {
@@ -540,9 +557,8 @@ export default function CosmicUniverse3D({
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
       renderer.setSize(width, height, false);
-      if (api.userNavigated) return;
-      if (api.focusId) api.focusOn(api.focusId);
-      else api.fitOverview(false);
+      if (api.focusId || api.userNavigated) return;
+      api.fitOverview(false);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
@@ -556,9 +572,10 @@ export default function CosmicUniverse3D({
 
     api.rebuildMeshes = () => {
       const state = meshStateRef.current;
-      const generation = ++meshGeneration.current;
-      const texturedIds = new Set(state.texturedWishes.map((wish) => wish.id));
+      meshGeneration.current += 1;
       const positions = createUniversePositions(state.visible);
+      const focusOffset = new THREE.Vector3().subVectors(api.cameraTarget, api.target);
+      const preservedFocus = api.focusId;
 
       for (const mesh of meshes.values()) {
         world.remove(mesh);
@@ -576,106 +593,86 @@ export default function CosmicUniverse3D({
         const position = positions.get(wish.id);
         if (!position) return;
         const geometry = new THREE.SphereGeometry(radius, state.sphereWidthSegments, state.sphereHeightSegments);
-        const imageUrl = texturedIds.has(wish.id) ? state.textureUrls[wish.id] : null;
         const material = new THREE.MeshStandardMaterial({
-          color: imageUrl ? "#ffffff" : FALLBACK_COLORS[wish.kind],
-          roughness: 0.72,
-          metalness: 0.02,
-          emissive: imageUrl ? "#000000" : FALLBACK_COLORS[wish.kind],
-          emissiveIntensity: imageUrl ? 0 : 0.08,
+          color: FALLBACK_COLORS[wish.kind],
+          roughness: 0.46,
+          metalness: 0.14,
+          emissive: FALLBACK_COLORS[wish.kind],
+          emissiveIntensity: 0.2,
         });
         material.onBeforeCompile = (shader) => {
           shader.fragmentShader = shader.fragmentShader.replace(
             "#include <opaque_fragment>",
-            "float wuRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.6);\noutgoingLight += vec3(0.58, 0.44, 0.92) * wuRim * 0.36;\n#include <opaque_fragment>",
+            "float wuRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.4);\noutgoingLight += vec3(0.62, 0.48, 0.96) * wuRim * 0.42;\n#include <opaque_fragment>",
           );
         };
-
-        if (imageUrl) {
-          void preparePlanetSource(imageUrl, state.maxTextureSize).then((source) => {
-            if (generation !== meshGeneration.current) return;
-            if (!meshes.has(wish.id)) return;
-            if (!source) {
-              material.color.set(FALLBACK_COLORS[wish.kind]);
-              material.emissive.set(FALLBACK_COLORS[wish.kind]);
-              material.emissiveIntensity = 0.08;
-              material.needsUpdate = true;
-              return;
-            }
-            const texture = new THREE.Texture(source);
-            texture.colorSpace = THREE.SRGBColorSpace;
-            texture.needsUpdate = true;
-            texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-            if (state.mobile) {
-              texture.minFilter = THREE.LinearFilter;
-              texture.generateMipmaps = false;
-            }
-            if (generation !== meshGeneration.current || !meshes.has(wish.id)) {
-              texture.dispose();
-              return;
-            }
-            material.map?.dispose();
-            material.map = texture;
-            material.emissive.set("#000000");
-            material.emissiveIntensity = 0;
-            material.color.set("#ffffff");
-            material.needsUpdate = true;
-          });
-        }
 
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.copy(position);
         mesh.userData.wishId = wish.id;
         mesh.userData.size = wish.size;
-        // Sphere UV center sits on +X; turn it toward the default camera on +Z.
-        mesh.rotation.y = -Math.PI / 2;
 
         const atmosphere = new THREE.Mesh(
-          new THREE.SphereGeometry(radius * 1.11, state.atmosphereWidthSegments, state.atmosphereHeightSegments),
+          new THREE.SphereGeometry(radius * 1.045, state.atmosphereWidthSegments, state.atmosphereHeightSegments),
           new THREE.MeshBasicMaterial({
             color: ATMOSPHERE_COLORS[wish.kind],
             transparent: true,
-            opacity: 0.2,
+            opacity: 0.16,
             side: THREE.BackSide,
             depthWrite: false,
           }),
         );
+        atmosphere.name = "wish-atmosphere";
         atmosphere.raycast = () => undefined;
         mesh.add(atmosphere);
-
-        const halo = new THREE.Mesh(
-          new THREE.SphereGeometry(radius * 1.38, state.atmosphereWidthSegments, state.atmosphereHeightSegments),
-          new THREE.MeshBasicMaterial({
-            color: ATMOSPHERE_COLORS[wish.kind],
-            transparent: true,
-            opacity: 0.08,
-            side: THREE.BackSide,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            toneMapped: false,
-          }),
-        );
-        halo.raycast = () => undefined;
-        mesh.add(halo);
-
-        if (wish.priority === "high" || wish.priority === "critical") {
-          const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(radius * 1.34, 0.014, state.mobile ? 6 : 8, state.mobile ? 64 : 96),
-            new THREE.MeshBasicMaterial({
-              color: wish.priority === "critical" ? "#ffd0e8" : "#cbb6ff",
-              transparent: true,
-              opacity: 0.7,
-            }),
-          );
-          ring.rotation.x = Math.PI * 0.43;
-          ring.rotation.y = Math.PI * 0.12;
-          ring.raycast = () => undefined;
-          mesh.add(ring);
-        }
 
         world.add(mesh);
         meshes.set(wish.id, mesh);
       });
+
+      if (preservedFocus && meshes.has(preservedFocus) && focusOffset.lengthSq() > 1e-6) {
+        const focused = meshes.get(preservedFocus)!;
+        world.updateMatrixWorld(true);
+        const planet = new THREE.Vector3();
+        focused.getWorldPosition(planet);
+        api.target.copy(planet);
+        api.cameraTarget.copy(planet).add(focusOffset);
+        facePhotoTowardCamera(focused, focusOffset.normalize());
+      }
+    };
+
+    api.syncPhotos = () => {
+      const state = meshStateRef.current;
+      const generation = meshGeneration.current;
+      const urls = new Map<string, string>();
+      for (const wish of state.texturedWishes) {
+        const url = state.textureUrls[wish.id];
+        if (url) urls.set(wish.id, url);
+      }
+
+      for (const [id, mesh] of meshes) {
+        const url = urls.get(id) ?? null;
+        if (!url) {
+          clearPhotoInset(mesh);
+          delete mesh.userData.photoToken;
+          continue;
+        }
+        const token = `${generation}:${url}`;
+        if (mesh.userData.photoToken === token) continue;
+        if (mesh.userData.photoUrl === url && mesh.getObjectByName("wish-photo-inset")) continue;
+        mesh.userData.photoToken = token;
+        const radius = universePlanetRadius((mesh.userData.size as UniverseWish["size"]) ?? "moon");
+        void loadPlanetPhotoTexture(url, state.maxTextureSize).then((texture) => {
+          if (mesh.userData.photoToken !== token || meshes.get(id) !== mesh || generation !== meshGeneration.current) {
+            texture?.dispose();
+            return;
+          }
+          clearPhotoInset(mesh);
+          if (!texture) return;
+          mesh.add(createPlanetPhotoPatch(radius, texture));
+          mesh.userData.photoUrl = url;
+        });
+      }
     };
 
     const activePointers = new Map<number, { x: number; y: number }>();
@@ -683,6 +680,7 @@ export default function CosmicUniverse3D({
     let gestureMoved = false;
 
     const onPointerDown = (event: PointerEvent) => {
+      event.preventDefault();
       activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       try {
         renderer.domElement.setPointerCapture(event.pointerId);
@@ -756,12 +754,17 @@ export default function CosmicUniverse3D({
       const hit = raycaster.intersectObjects([...meshes.values()], false)[0];
       const id = hit?.object.userData.wishId as string | undefined;
       if (id) {
-        setSelectedId(id);
+        if (selectedIdRef.current !== id || api.focusId !== id) {
+          api.userNavigated = false;
+          api.focusOn(id);
+          setSelectedId(id);
+        }
         return;
       }
       api.userNavigated = false;
-      if (selectedIdRef.current) setSelectedId(null);
-      else api.fitOverview(false);
+      api.focusId = null;
+      setSelectedId(null);
+      api.fitOverview(false);
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -800,6 +803,7 @@ export default function CosmicUniverse3D({
       else startLoop();
     };
 
+    renderer.domElement.style.touchAction = "none";
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
@@ -828,6 +832,11 @@ export default function CosmicUniverse3D({
         else material.dispose();
         scene.remove(layer);
       }
+      try {
+        renderer.forceContextLoss();
+      } catch {
+        /* The context may already be gone on a fast remount. */
+      }
       renderer.dispose();
       renderer.domElement.remove();
     };
@@ -835,8 +844,6 @@ export default function CosmicUniverse3D({
     sceneApi.current = api;
     let cancelled = false;
     resize();
-    api.rebuildMeshes();
-    api.fitOverview(true);
     if (!document.hidden) startLoop();
     requestAnimationFrame(() => {
       if (cancelled) return;
@@ -852,16 +859,32 @@ export default function CosmicUniverse3D({
   }, [mobile]);
 
   useEffect(() => {
-    sceneApi.current?.rebuildMeshes();
-  }, [visible, textureUrls, texturedWishes]);
+    const api = sceneApi.current;
+    if (!api) return;
+    api.rebuildMeshes();
+    api.syncPhotos();
+  }, [visibleKey]);
+
+  useEffect(() => {
+    sceneApi.current?.syncPhotos();
+  }, [textureUrls, texturedWishes]);
 
   useEffect(() => {
     const api = sceneApi.current;
     if (!api) return;
+    const stillVisible = Boolean(selectedId && visible.some((wish) => wish.id === selectedId));
+    if (stillVisible && selectedId && api.meshes.has(selectedId)) {
+      if (api.focusId !== selectedId || (!api.userNavigated && !api.focusMeasured)) api.focusOn(selectedId);
+      overviewKeyRef.current = visibleKey;
+      return;
+    }
+    if (stillVisible) return;
+    if (overviewKeyRef.current === visibleKey && !api.focusId && !selectedId) return;
+    api.focusId = null;
     api.userNavigated = false;
-    if (selectedId && api.meshes.has(selectedId)) api.focusOn(selectedId);
-    else api.fitOverview(false);
-  }, [visibleKey, selectedId]);
+    api.fitOverview(false);
+    overviewKeyRef.current = visibleKey;
+  }, [visibleKey, selectedId, visible]);
 
   useEffect(() => {
     const api = sceneApi.current;
@@ -890,7 +913,7 @@ export default function CosmicUniverse3D({
   };
 
   return (
-    <main className={`cosmic-universe ${className}`.trim()}>
+    <main className={`cosmic-universe ${selected ? "is-selected" : ""} ${className}`.trim()}>
       <div className="wu-backdrop" aria-hidden="true">
         <div className="wu-nebula wu-nebula--one" />
         <div className="wu-nebula wu-nebula--two" />
