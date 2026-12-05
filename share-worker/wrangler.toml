@@ -1,0 +1,17 @@
+name = "wishlist-share-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-03"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wishlist-shares"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "wishlist-share-media"
+
+[vars]
+# Exact origins only. A wildcard is ignored by the worker.
+ALLOWED_ORIGINS = "https://tsaga7.github.io,http://localhost:5173,http://127.0.0.1:5173"

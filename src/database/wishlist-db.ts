@@ -3,6 +3,7 @@ import type { Currency } from "@/lib/money";
 import { parseChecklistLines } from "@/lib/checklist-import";
 import { isWishKind } from "@/lib/kinds";
 import { normalizeSettings } from "@/lib/navigation";
+import type { ShareEntityType, ShareRecord } from "@/types/share";
 import {
   DEFAULT_DOCK_ORDER,
   type AppSettings,
@@ -40,6 +41,7 @@ type WishlistDB = Dexie & {
   photos: EntityTable<PhotoRow, "id">;
   checklists: EntityTable<Checklist, "id">;
   checklistItems: EntityTable<ChecklistItem, "id">;
+  shareRecords: EntityTable<ShareRecord, "id">;
 };
 
 let db: WishlistDB | null = null;
@@ -146,6 +148,15 @@ function database(): WishlistDB {
       photos: "id, createdAt",
       checklists: "id, order, updatedAt",
       checklistItems: "id, checklistId, order",
+    });
+    next.version(6).stores({
+      wishes: "id, order, updatedAt, kind, collectionId, priority, archived, completed",
+      collections: "id, order",
+      meta: "key",
+      photos: "id, createdAt",
+      checklists: "id, order, updatedAt",
+      checklistItems: "id, checklistId, order",
+      shareRecords: "id, entityId, entityType",
     });
     db = next;
   }
@@ -501,4 +512,52 @@ export async function removeChecklist(id: string): Promise<void> {
     await store.checklists.delete(id);
   });
   if (current?.coverImage?.startsWith("idb:")) await removePhoto(current.coverImage);
+}
+
+export async function replaceChecklistContents(
+  id: string,
+  patch: { title: string; coverImage: string | null; updatedAt: number },
+  items: Array<Omit<ChecklistItem, "checklistId">>,
+): Promise<void> {
+  const store = database();
+  const current = await store.checklists.get(id);
+  if (!current) return;
+  const title = patch.title.trim().slice(0, 80);
+  if (!title) return;
+  await store.transaction("rw", store.checklists, store.checklistItems, async () => {
+    await store.checklists.update(id, {
+      title,
+      coverImage: patch.coverImage,
+      updatedAt: patch.updatedAt,
+    });
+    await store.checklistItems.where("checklistId").equals(id).delete();
+    if (items.length) {
+      await store.checklistItems.bulkAdd(
+        items.map((item) => ({
+          ...item,
+          checklistId: id,
+          text: item.text.trim().slice(0, 240),
+          note: item.note.trim().slice(0, 500),
+        })),
+      );
+    }
+  });
+  if (current.coverImage?.startsWith("idb:") && current.coverImage !== patch.coverImage) {
+    await removePhoto(current.coverImage);
+  }
+}
+
+export async function findActiveShare(entityType: ShareEntityType, entityId: string): Promise<ShareRecord | null> {
+  const rows = await database().shareRecords.where("entityId").equals(entityId).toArray();
+  const active = rows.filter((row) => row.entityType === entityType && row.revokedAt == null);
+  active.sort((a, b) => b.createdAt - a.createdAt);
+  return active[0] ?? null;
+}
+
+export async function putShareRecord(record: ShareRecord): Promise<void> {
+  await database().shareRecords.put(record);
+}
+
+export async function markShareRevoked(id: string, revokedAt = Date.now()): Promise<void> {
+  await database().shareRecords.update(id, { revokedAt });
 }

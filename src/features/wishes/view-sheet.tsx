@@ -13,11 +13,14 @@ import {
 } from "lucide-react";
 import { OverlayFrame, useOverlayClose } from "@/components/overlay-frame";
 import { useDismissable } from "@/hooks/use-dismissable";
+import { getPhotoBlob, putWish } from "@/database/wishlist-db";
+import { ShareAccessSheet } from "@/features/share/share-sheet";
 import { SavingsPanel } from "@/features/savings/savings-panel";
 import { Thumb } from "@/features/wishes/thumb";
 import { canonicalUrl } from "@/lib/draft";
 import { kindLabel } from "@/lib/kinds";
 import { formatMoney } from "@/lib/money";
+import { applySharedWish, isSharedWish, remoteImageUrl, wishSharePayload } from "@/lib/share-payload";
 import type { Wish } from "@/types/wishlist";
 
 function priorityLabel(wish: Wish): string {
@@ -67,6 +70,7 @@ function WishScreen({
   onUpdate: (wish: Wish) => void;
 }) {
   const dismiss = useOverlayClose();
+  const [shareOpen, setShareOpen] = useState(false);
   const backRef = useRef<HTMLButtonElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -218,10 +222,33 @@ function WishScreen({
         ) : null}
       </div>
       <footer className="wish-screen__foot">
+        <button type="button" className="share-launch" onClick={() => setShareOpen(true)}>
+          Общий доступ
+        </button>
         <button type="button" className="save" onClick={onComplete}>
           <Check className="size-5" /> Исполнено
         </button>
       </footer>
+      {shareOpen ? (
+        <ShareAccessSheet
+          entityType="wish"
+          entityId={wish.id}
+          title={wish.title}
+          typeLabel={kindLabel(wish.kind)}
+          localUpdatedAt={wish.updatedAt}
+          onClose={() => setShareOpen(false)}
+          buildPayload={async () => ({
+            payload: wishSharePayload(wish, remoteImageUrl(wish.image)),
+            media: wish.image?.startsWith("idb:") ? await getPhotoBlob(wish.image) : null,
+          })}
+          applyServerPayload={async (payload) => {
+            if (!isSharedWish(payload)) return;
+            const next = applySharedWish(wish, payload);
+            await putWish(next);
+            onUpdate(next);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

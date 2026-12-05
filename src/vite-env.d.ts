@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly DEV: boolean;
   readonly PROD: boolean;
   readonly MODE: string;
+  readonly VITE_SHARE_API_URL?: string;
 }
 
 interface ImportMeta {

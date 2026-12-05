@@ -7,10 +7,12 @@ import { CoverImage } from "@/components/cover-image";
 import {
   addChecklistItem,
   createChecklist,
+  getPhotoBlob,
   loadChecklists,
   putPhoto,
   removeChecklist,
   removeChecklistItem,
+  replaceChecklistContents,
   setChecklistOnHome,
   removePhoto,
   renameChecklistItem,
@@ -18,8 +20,10 @@ import {
   toggleChecklistItem,
   updateChecklist,
 } from "@/database/wishlist-db";
+import { ShareAccessSheet } from "@/features/share/share-sheet";
 import { insertClipboardText, parseChecklistLines } from "@/lib/checklist-import";
 import { shareChecklistPdf } from "@/lib/checklist-pdf";
+import { checklistSharePayload, isSharedChecklist, remoteImageUrl } from "@/lib/share-payload";
 import { canonicalUrl } from "@/lib/draft";
 import type { Checklist, ChecklistItem } from "@/types/wishlist";
 
@@ -322,6 +326,7 @@ function ChecklistDetail({
   const [editing, setEditing] = useState(false);
   const [listMenu, setListMenu] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [access, setAccess] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement | null>(null);
   const listMenuAnchor = useRef<HTMLButtonElement>(null);
 
@@ -352,6 +357,9 @@ function ChecklistDetail({
         </button>
         <h1>{list.title}</h1>
         <span className="check-detail-tools">
+          <button type="button" className="icon-btn" aria-label="Общий доступ" onClick={() => setAccess(true)}>
+            <Link2 className="size-5" />
+          </button>
           <button type="button" className="icon-btn" aria-label="Поделиться" disabled={sharing} onClick={() => void share()}>
             <Share className="size-5" />
           </button>
@@ -578,6 +586,29 @@ function ChecklistDetail({
           onClose={() => setEditing(false)}
           onSaved={async () => {
             setEditing(false);
+            await onChange();
+          }}
+        />
+      ) : null}
+      {access ? (
+        <ShareAccessSheet
+          entityType="checklist"
+          entityId={list.id}
+          title={list.title}
+          typeLabel="Чек-лист"
+          localUpdatedAt={list.updatedAt}
+          onClose={() => setAccess(false)}
+          buildPayload={async () => ({
+            payload: checklistSharePayload(list, items, remoteImageUrl(list.coverImage)),
+            media: list.coverImage?.startsWith("idb:") ? await getPhotoBlob(list.coverImage) : null,
+          })}
+          applyServerPayload={async (payload) => {
+            if (!isSharedChecklist(payload)) return;
+            await replaceChecklistContents(
+              list.id,
+              { title: payload.title, coverImage: payload.coverImage, updatedAt: payload.updatedAt },
+              payload.items,
+            );
             await onChange();
           }}
         />
