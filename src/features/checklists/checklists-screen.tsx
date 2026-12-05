@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronLeft, ClipboardPaste, Home, ImagePlus, Link2, ListChecks, MoreHorizontal, Pencil, Plus, Search, Share, StickyNote, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ClipboardPaste, Home, ImagePlus, Link2, ListChecks, MoreHorizontal, Pencil, Plus, Search, Share, StickyNote, Trash2, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { AnchoredPopover } from "@/components/anchored-popover";
 import { CoverImage } from "@/components/cover-image";
@@ -358,7 +358,7 @@ function ChecklistDetail({
         <h1>{list.title}</h1>
         <span className="check-detail-tools">
           <button type="button" className="icon-btn" aria-label="Общий доступ" onClick={() => setAccess(true)}>
-            <Link2 className="size-5" />
+            <UsersRound className="size-5" />
           </button>
           <button type="button" className="icon-btn" aria-label="Поделиться" disabled={sharing} onClick={() => void share()}>
             <Share className="size-5" />
