@@ -42,15 +42,23 @@ function reloadOnce() {
   window.location.reload();
 }
 
+const armed = new WeakSet<ServiceWorker>();
+
+function arm(worker: ServiceWorker | null) {
+  if (!worker || armed.has(worker)) return;
+  armed.add(worker);
+  const ready = () => {
+    if (worker.state === "installed" && navigator.serviceWorker.controller) setState({ kind: "ready" });
+  };
+  ready();
+  worker.addEventListener("statechange", ready);
+}
+
 function watch(reg: ServiceWorkerRegistration) {
   registration = reg;
-  if (reg.waiting && navigator.serviceWorker.controller) setState({ kind: "ready" });
-  reg.addEventListener("updatefound", () => {
-    const worker = reg.installing;
-    worker?.addEventListener("statechange", () => {
-      if (worker.state === "installed" && navigator.serviceWorker.controller) setState({ kind: "ready" });
-    });
-  });
+  arm(reg.installing);
+  arm(reg.waiting);
+  reg.addEventListener("updatefound", () => arm(reg.installing));
 }
 
 export function startUpdates(): void {
@@ -61,10 +69,13 @@ export function startUpdates(): void {
 
   const register = () => {
     navigator.serviceWorker
-      .register(swUrl, { scope: import.meta.env.BASE_URL || "./" })
+      .register(swUrl, { scope: import.meta.env.BASE_URL || "./", updateViaCache: "none" })
       .then((reg) => {
         watch(reg);
-        return reg.update();
+        return reg.update().then(() => {
+          arm(reg.installing);
+          arm(reg.waiting);
+        });
       })
       .catch(() => undefined);
   };
@@ -74,7 +85,12 @@ export function startUpdates(): void {
   else window.addEventListener("load", register, { once: true });
 
   const check = () => {
-    void registration?.update().catch(() => undefined);
+    const reg = registration;
+    if (!reg) return;
+    void reg.update().then(() => {
+      arm(reg.installing);
+      arm(reg.waiting);
+    }).catch(() => undefined);
   };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") check();
@@ -104,6 +120,8 @@ export async function checkForUpdate(): Promise<"ready" | "current" | "unsupport
   registration = reg;
   if (!reg) return "unsupported";
   await reg.update().catch(() => undefined);
+  arm(reg.installing);
+  arm(reg.waiting);
   if (reg.waiting && navigator.serviceWorker.controller) {
     setState({ kind: "ready" });
     return "ready";

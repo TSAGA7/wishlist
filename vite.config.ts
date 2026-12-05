@@ -29,23 +29,41 @@ function offlineWorker(): Plugin {
         }
       };
       walk(outDir);
-      const hashed = files.map((f) => {
-        const digest = createHash("sha1").update(readFileSync(join(outDir, f))).digest("hex").slice(0, 10);
-        return `${f}?h=${digest}`;
-      });
-      const version = createHash("sha1").update(hashed.join()).digest("hex").slice(0, 10);
+      const hashed = files
+        .filter((f) => f !== "index.html")
+        .map((f) => {
+          const digest = createHash("sha1").update(readFileSync(join(outDir, f))).digest("hex").slice(0, 10);
+          return `${f}?h=${digest}`;
+        });
+      const indexHtml = readFileSync(join(outDir, "index.html"), "utf8");
+      const version = createHash("sha1").update(indexHtml + hashed.join()).digest("hex").slice(0, 10);
       const sw = `const CACHE = "wishlist-${version}";
-const FILES = ${JSON.stringify(["./", ...hashed])};
+const INDEX_HTML = ${JSON.stringify(indexHtml)};
+const FILES = ${JSON.stringify(["./", "index.html", ...hashed])};
+
+function shellResponse() {
+  return new Response(INDEX_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+async function fresh(response) {
+  if (!response.redirected && response.type !== "opaqueredirect") return response;
+  return new Response(await response.blob(), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
 
 async function fill(cache, file) {
+  if (file === "./" || file === "index.html") return cache.put(file, shellResponse());
   if (file.includes("?h=")) {
     const old = await caches.match(file);
     if (old) return cache.put(file, old);
   }
   const path = file.split("?")[0];
-  const response = await fetch(new Request(path, { cache: "reload" }));
+  const response = await fetch(path);
   if (!response.ok) throw new Error(path);
-  return cache.put(file, response);
+  return cache.put(file, await fresh(response));
 }
 
 self.addEventListener("install", (event) => {

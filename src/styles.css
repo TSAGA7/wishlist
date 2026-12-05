@@ -608,15 +608,18 @@ html.light .dock button[aria-current="page"] {
 }
 
 .check-detail-head h1 {
-  position: absolute;
-  left: 50%;
-  width: max-content;
-  max-width: calc(100vw - 13.5rem);
-  transform: translateX(-50%);
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
   pointer-events: none;
 }
 
 .check-detail-tools {
+  position: relative;
+  z-index: 1;
   display: flex;
   justify-self: end;
 }
@@ -1876,7 +1879,7 @@ html.light .chip {
 
 .update-overlay {
   position: fixed;
-  z-index: 80;
+  z-index: 120;
   inset: 0;
   display: grid;
   place-items: center;
