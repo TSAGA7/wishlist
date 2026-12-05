@@ -1448,6 +1448,12 @@ html.light .chip {
   padding: calc(0.45rem + env(safe-area-inset-top)) 0.85rem 0.45rem;
 }
 
+.wish-screen__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .wish-screen__back,
 .wish-screen__icon,
 .add-modal__close {
