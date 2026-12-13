@@ -605,16 +605,17 @@ html.light .dock button[aria-current="page"] {
   position: relative;
   display: grid;
   grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  align-items: center;
 }
 
-.check-detail-head h1 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: center;
-  pointer-events: none;
+.check-detail-title {
+  margin: 0.1rem 0 0.35rem;
+  color: var(--text);
+  font-size: clamp(1.45rem, 6vw, 1.8rem);
+  font-weight: 720;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
 }
 
 .check-detail-tools {
@@ -3117,8 +3118,8 @@ html.light .cabinet-currency select {
 
 /*
   Checklist detail. Wishlist is a personal list of wishes and plans, used one-handed.
-  The screen should read as a travel notebook: the title stays in the nav, progress is a
-  thin line under it (0% is quiet, 100% says «Всё отмечено»), and items are one row rhythm.
+  The screen should read as a travel notebook: on the phone the title sits under the cover,
+  progress is a compact glass card (0% is quiet, 100% says «Всё отмечено»), and items are one row rhythm.
   Tokens: ink --text, pearl rows on the lilac paper, accent #6d4dff only on the add action,
   done #2fbe78, hairline borders, radius 1rem, row gap 0.45rem. Motion is 160–220ms.
 */
@@ -3190,6 +3191,28 @@ html.dark .check-hero__done {
 
 html.dark .check-bar {
   background: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 959px) {
+  .check-detail > .check-cover {
+    margin-bottom: 0.2rem;
+  }
+
+  .check-detail > .check-hero {
+    gap: 0.6rem;
+    margin: 0.15rem 0 0.9rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 1.05rem;
+    background: var(--glass-surface);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(1.45);
+    backdrop-filter: blur(var(--blur)) saturate(1.45);
+  }
+
+  html.dark .check-detail > .check-hero {
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  }
 }
 
 .check-bar i {

@@ -355,7 +355,7 @@ function ChecklistDetail({
         <button type="button" className="icon-btn" aria-label="Назад" onClick={onBack}>
           <ChevronLeft className="size-5" />
         </button>
-        <h1>{list.title}</h1>
+        <span aria-hidden="true" />
         <span className="check-detail-tools">
           <button type="button" className="icon-btn" aria-label="Общий доступ" onClick={() => setAccess(true)}>
             <UsersRound className="size-5" />
@@ -420,6 +420,7 @@ function ChecklistDetail({
           <CoverImage src={list.coverImage} />
         </div>
       ) : null}
+      <h1 className="check-detail-title mobile-only">{list.title}</h1>
       <div className="check-hero">
         <div className="check-hero__row">
           <strong>
