@@ -1,8 +1,6 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useWishImage } from "@/features/wishes/use-wish-image";
 import {
-  Bookmark,
-  CalendarDays,
   Compass,
   MapPin,
   Plane,
@@ -10,6 +8,7 @@ import {
   Search,
   ShoppingBag,
   UtensilsCrossed,
+  CalendarDays,
   X,
 } from "lucide-react";
 import { useMapViewport } from "@/features/cosmic/use-map-viewport";
@@ -69,56 +68,7 @@ function money(value?: number | null, currency = "RUB"): string {
   return `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value)} ${symbol}`;
 }
 
-function priorityLabel(priority?: string): string {
-  if (priority === "critical") return "Критический";
-  if (priority === "high") return "Высокий";
-  if (priority === "medium") return "Средний";
-  return "";
-}
-
-function dateLabel(value?: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric" }).format(date);
-}
-
-function seeded(n: number): number {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-const STARS = Array.from({ length: 190 }, (_, index) => ({
-  id: index,
-  x: seeded(index + 1) * 100,
-  y: seeded(index + 501) * 100,
-  size: 1 + seeded(index + 901) * 2,
-  opacity: 0.22 + seeded(index + 1301) * 0.7,
-  delay: `${seeded(index + 1701) * 7}s`,
-}));
-
-function Stars() {
-  return (
-    <div className="cw-stars" aria-hidden="true">
-      {STARS.map((star) => (
-        <i
-          key={star.id}
-          className="cw-star"
-          style={{
-            left: `${star.x}%`,
-            top: `${star.y}%`,
-            width: star.size,
-            height: star.size,
-            opacity: star.opacity,
-            animationDelay: star.delay,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function Planet({
+function WishCard({
   wish,
   index,
   onOpen,
@@ -131,24 +81,13 @@ function Planet({
 }) {
   const source = wish.image?.trim() ? wish.image.trim() : "";
   const image = useWishImage(source || null);
-  const progress =
-    wish.targetAmount && wish.targetAmount > 0
-      ? Math.min(100, Math.round(((wish.savedAmount || 0) / wish.targetAmount) * 100))
-      : null;
-  const priority = wish.size === "moon" ? "" : priorityLabel(wish.priority);
-  const showProgress =
-    wish.savingsEnabled !== false &&
-    wish.size !== "moon" &&
-    progress != null &&
-    (wish.size === "hero" || wish.kind === "trip");
 
   return (
     <div
       role="button"
       tabIndex={0}
-      data-outer={wish.size === "hero" || wish.x >= 48 ? "right" : "left"}
-      className={`cw-planet cw-planet--${wish.size}`}
-      style={{ left: `${wish.x}%`, top: `${wish.y}%`, animationDelay: `${(index % 7) * -0.7}s` }}
+      className="cw-card"
+      style={{ left: `${wish.x}%`, top: `${wish.y}%` }}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={() => onOpen(wish)}
       onKeyDown={(event) => {
@@ -159,15 +98,14 @@ function Planet({
       }}
       aria-label={`Открыть желание: ${wish.title}`}
     >
-      <span className="cw-sphere">
-      <span className={`cw-planet__surface ${image.url && image.phase !== "error" ? "" : "is-placeholder"}`}>
+      <div className={`cw-card__media ${image.url && image.phase !== "error" ? "" : "is-placeholder"}`}>
         {image.url && image.phase !== "error" ? (
           <img
             key={image.attempt}
             src={image.url}
             alt=""
             draggable={false}
-            loading={index > 3 ? "lazy" : "eager"}
+            loading={index > 6 ? "lazy" : "eager"}
             onLoad={image.onLoad}
             onError={image.onError}
           />
@@ -177,60 +115,37 @@ function Planet({
           </span>
         )}
         {image.phase === "loading" ? <span className="cw-spinner" aria-hidden="true" /> : null}
-        <span className="cw-shade" />
-        <span className="cw-rim" />
-      </span>
-      <span className="cw-type">
-        <KindIcon kind={wish.kind} />
-      </span>
-      {priority ? <span className={`cw-priority cw-priority--${wish.priority}`}>{priority}</span> : null}
-      {wish.size === "moon" ? null : (
-        <span className="cw-copy">
-          <strong>{wish.title}</strong>
-          {wish.size === "hero" && wish.subtitle ? <small>{wish.subtitle}</small> : null}
-          {wish.price != null ? <b>{money(wish.price, wish.currency)}</b> : null}
-          {showProgress ? (
-            <span className="cw-progress">
-              <i>
-                <em style={{ width: `${progress}%` }} />
-              </i>
-              <small>{progress}%</small>
-            </span>
-          ) : null}
-          {wish.size === "hero" && wish.deadline ? (
-            <small className="cw-deadline">
-              <CalendarDays /> {dateLabel(wish.deadline)}
-            </small>
-          ) : null}
-        </span>
-      )}
-      {image.phase === "error" ? (
-        <button
-          type="button"
-          className="cw-retry"
-          aria-label="Повторить загрузку изображения"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            image.retry();
-            onRetry?.(wish);
-          }}
-        >
-          ↻
-        </button>
-      ) : null}
-      </span>
+        {image.phase === "error" ? (
+          <button
+            type="button"
+            className="cw-retry"
+            aria-label="Повторить загрузку изображения"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              image.retry();
+              onRetry?.(wish);
+            }}
+          >
+            ↻
+          </button>
+        ) : null}
+      </div>
+      <div className="cw-card__body">
+        <strong>{wish.title}</strong>
+        {wish.price != null ? <b>{money(wish.price, wish.currency)}</b> : null}
+      </div>
     </div>
   );
 }
 
-/** Cosmic map. The app dock stays outside this component. */
+/** Minimal map of wishes. The app dock stays outside this component. */
 export default function CosmicWishlist({
   wishes,
   onOpenWish,
   onAddWish,
   onRetryImage,
-  subtitle = "Карта желаний",
+  subtitle = "Моя карта",
   className = "",
   showAdd = true,
 }: CosmicWishlistProps) {
@@ -255,18 +170,15 @@ export default function CosmicWishlist({
     transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`,
   };
 
+  const count = visible.length;
+
   return (
     <main className={`cosmic-wishlist ${searchOpen ? "has-search" : ""} ${className}`.trim()}>
-      <div className="cw-nebula" aria-hidden="true" />
-      <Stars />
       <header className="cw-header">
         <div className="cw-brand">
-          <span className="cw-brand__icon">
-            <Bookmark />
-          </span>
           <span>
-            <strong>Wishlist</strong>
-            <small>{subtitle}</small>
+            <strong>{subtitle}</strong>
+            <small>{count} {count === 1 ? "желание" : count < 5 ? "желания" : "желаний"}</small>
           </span>
         </div>
         <div className="cw-actions">
@@ -314,24 +226,11 @@ export default function CosmicWishlist({
         onPointerCancel={onPointerUp}
       >
         <div className="cw-world" style={worldStyle}>
-          <svg className="cw-orbits" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="cw-orbit-gradient" x1="0" y1="0" x2="1" y2="1">
-                <stop stopColor="#ffd0ee" stopOpacity="0.08" />
-                <stop offset="50%" stopColor="#f3b5ff" stopOpacity="0.78" />
-                <stop offset="100%" stopColor="#9dc8ff" stopOpacity="0.08" />
-              </linearGradient>
-            </defs>
-            <ellipse cx="500" cy="510" rx="390" ry="255" transform="rotate(-23 500 510)" />
-            <ellipse cx="500" cy="510" rx="310" ry="405" transform="rotate(28 500 510)" />
-            <path d="M95 590 C240 390 340 335 500 505 S760 710 910 360" />
-            <path d="M180 180 C370 285 570 230 815 205" />
-          </svg>
-          {visible.map((wish) => (
-            <Planet
+          {visible.map((wish, index) => (
+            <WishCard
               key={wish.id}
               wish={wish}
-              index={Math.max(0, wishes.findIndex((item) => item.id === wish.id))}
+              index={index}
               onOpen={(item) => {
                 if (wasDrag()) return;
                 onOpenWish(item);
@@ -342,11 +241,8 @@ export default function CosmicWishlist({
         </div>
         {!visible.length ? (
           <div className="cw-empty">
-            <span>
-              <Bookmark />
-            </span>
             <strong>Здесь пока тихо</strong>
-            <small>Добавь желание — и оно появится на твоей карте</small>
+            <small>Добавь желание — и оно появится на карте</small>
           </div>
         ) : null}
       </div>

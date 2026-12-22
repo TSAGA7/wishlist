@@ -1,11 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import type { UniverseWish } from "@/features/cosmic/CosmicUniverse3D";
+import { useEffect, useMemo, useRef } from "react";
 import CosmicWishlist from "@/features/cosmic/CosmicWishlist";
 import { layoutPlanets } from "@/features/cosmic/layout";
 import type { Wish } from "@/types/wishlist";
-import "./cosmic-universe-3d.css";
-
-const CosmicUniverse3D = lazy(() => import("@/features/cosmic/CosmicUniverse3D"));
 
 export function CosmicMap({
   wishes,
@@ -27,12 +23,11 @@ export function CosmicMap({
   const persistRef = useRef(onPersistPositions);
   persistRef.current = onPersistPositions;
   const attempts = useRef(0);
-  const [useClassicMap, setUseClassicMap] = useState(false);
 
   const { cosmic, updates } = useMemo(() => {
     const { placed, updates: next } = layoutPlanets(wishes, mapReady);
     const visible = wishes.filter((wish) => !wish.archived);
-    const cosmicWishes: UniverseWish[] = visible.map((wish) => {
+    const cosmicWishes = visible.map((wish) => {
       const pose = placed.get(wish.id) ?? { x: 50, y: 51, size: "hero" as const };
       const subtitle =
         wish.kind === "trip"
@@ -69,41 +64,19 @@ export function CosmicMap({
     persist(updates, !mapReady);
   }, [ready, mapReady, updates]);
 
-  const openWish = (wish: UniverseWish) => {
+  const openWish = (wish: { id: string }) => {
     const source = wishes.find((item) => item.id === wish.id);
     if (source) onOpen(source);
   };
 
-  if (useClassicMap) {
-    return (
-      <CosmicWishlist
-        wishes={cosmic}
-        showAdd={showAdd}
-        onOpenWish={openWish}
-        onAddWish={onAdd}
-        onRetryImage={() => undefined}
-      />
-    );
-  }
-
   return (
-    <Suspense
-      fallback={
-        <div className="cosmic-universe wu-loading" aria-busy="true" aria-label="Загрузка 3D-карты">
-          <div className="wu-fallback">
-            <strong>Загрузка вселенной…</strong>
-            <span>Подготавливаем 3D-карту желаний</span>
-          </div>
-        </div>
-      }
-    >
-      <CosmicUniverse3D
-        wishes={cosmic}
-        showAdd={showAdd}
-        onOpenWish={openWish}
-        onAddWish={onAdd}
-        onWebglUnavailable={() => setUseClassicMap(true)}
-      />
-    </Suspense>
+    <CosmicWishlist
+      wishes={cosmic}
+      showAdd={showAdd}
+      onOpenWish={openWish}
+      onAddWish={onAdd}
+      onRetryImage={() => undefined}
+      subtitle="Моя карта"
+    />
   );
 }
