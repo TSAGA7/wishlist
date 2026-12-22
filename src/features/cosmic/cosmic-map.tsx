@@ -76,7 +76,7 @@ export function CosmicMap({
       onOpenWish={openWish}
       onAddWish={onAdd}
       onRetryImage={() => undefined}
-      subtitle="Моя карта"
+      subtitle="Моя вселенная"
     />
   );
 }
